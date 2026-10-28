@@ -49,4 +49,5 @@ Signing: ad-hoc by default. Before M6, set up a stable certificate — see
 - [x] M1 — Shell, window, geometry
 - [x] M2 — Theme, module system, settings skeleton (modules are placeholders)
 - [x] M3 — Media: adapter + fallbacks, Home card, Media page, ears, peek. Verified live with Spotify, YouTube in Chrome and Apple Music radio (Music "Up next" unverified: no library playlist to test with)
-- [ ] M4 — Shelf … M9 — Polish (see `docs/BUILD_PLAN.md`)
+- [x] M4 — Shelf, AirDrop, drag target (real Finder/Mail/AirDrop drags pending owner check — see docs/DECISIONS.md)
+- [ ] M5 — Home … M9 — Polish (see `docs/BUILD_PLAN.md`)

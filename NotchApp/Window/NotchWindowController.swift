@@ -28,6 +28,10 @@ final class NotchWindowController {
     private var clickMonitors: [Any] = []
     private var hotKeys: [HotKeyCenter.Token] = []
     private var hoverCloseTask: Task<Void, Never>?
+    private var dragCollapseTask: Task<Void, Never>?
+    /// Drag pasteboard change count at the last outside mouse-down (see installCloseTriggers).
+    private var dragCountAtMouseDown: Int?
+    private static let dragExitGrace: Duration = .milliseconds(150)
 
     /// Extra room for the spring's overshoot while an expanding animation runs.
     private static let overshootMargin = CGSize(width: 40, height: 24)
@@ -56,6 +60,12 @@ final class NotchWindowController {
         model.onClose = { [weak self] in self?.close() }
         container.onMouseEntered = { [weak self] in self?.mouseEntered() }
         container.onMouseExited = { [weak self] in self?.mouseExited() }
+        container.registerForDraggedTypes([.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
+        container.onDragEntered = { [weak self] in self?.dragEntered($0) ?? [] }
+        container.onDragUpdated = { [weak self] in self?.dragUpdated($0) ?? [] }
+        container.onDragExited = { [weak self] in self?.dragExited() }
+        container.onDragEnded = { [weak self] in self?.dragEnded() }
+        container.onDrop = { [weak self] in self?.performDrop($0) ?? false }
 
         apply(mode: .closed, activity: activityCenter.current, animated: false)
         panel.orderFrontRegardless()
@@ -113,6 +123,7 @@ final class NotchWindowController {
         activityLoop?.cancel()
         removeCloseTriggers()
         hoverCloseTask?.cancel()
+        dragCollapseTask?.cancel()
         panel.orderOut(nil)
         panel.close()
     }
@@ -148,8 +159,10 @@ final class NotchWindowController {
             panel.ignoresMouseEvents = false
         } else {
             // Shrinking: until the window is trimmed, its now-empty parts must not swallow
-            // clicks meant for the apps below or re-trigger hover.
-            panel.ignoresMouseEvents = true
+            // clicks meant for the apps below or re-trigger hover. Not while a mouse button is
+            // down, though: during a file drag a late release must still land on Notch rather
+            // than fall through to whatever is underneath (Finder would move the file there).
+            panel.ignoresMouseEvents = NSEvent.pressedMouseButtons == 0
         }
         withAnimation(Theme.Motion.expand) {
             model.apply(mode: mode, activity: activity)
@@ -173,8 +186,19 @@ final class NotchWindowController {
     private func installCloseTriggers() {
         removeCloseTriggers()
         // Global monitors only see events aimed at other apps — exactly "outside the panel".
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown], handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
+        // A left click closes on mouse-up, and only if no drag started in between: pressing in
+        // Finder to drag a file onto the open panel must not close it first.
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp, .rightMouseDown, .otherMouseDown], handler: { [weak self] event in
+            let type = event.type
+            let dragCount = NSPasteboard(name: .drag).changeCount
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                switch type {
+                case .leftMouseDown: self.dragCountAtMouseDown = dragCount
+                case .leftMouseUp: if dragCount == self.dragCountAtMouseDown { self.close() }
+                default: self.close()
+                }
+            }
         }) {
             clickMonitors.append(global)
         }
@@ -211,6 +235,143 @@ final class NotchWindowController {
         clickMonitors.removeAll()
         hotKeys.forEach(HotKeyCenter.shared.unregister)
         hotKeys.removeAll()
+    }
+
+    // MARK: File drag target
+
+    /// Dragging files over the closed notch (or peek) turns it into the two-zone drag target;
+    /// over the open panel, files drop straight onto the Shelf.
+    private func dragEntered(_ info: NSDraggingInfo) -> NSDragOperation {
+        // draggingSource is non-nil only for drags from inside Notch (e.g. a shelf tile).
+        guard info.draggingSource == nil, dropHandler != nil, Self.hasFiles(info) else { return [] }
+        dragCollapseTask?.cancel()
+        hoverCloseTask?.cancel()
+        switch model.mode {
+        case .expanded:
+            return .copy
+        case .closed, .peek:
+            apply(mode: .dragTarget, activity: activityCenter.current, animated: true)
+        case .dragTarget:
+            break
+        }
+        return updateDropZone(info)
+    }
+
+    private func dragUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
+        guard info.draggingSource == nil, dropHandler != nil, Self.hasFiles(info) else { return [] }
+        switch model.mode {
+        case .expanded:
+            return .copy
+        case .closed, .peek:
+            // Back over a target that started collapsing: grow it again.
+            dragCollapseTask?.cancel()
+            apply(mode: .dragTarget, activity: activityCenter.current, animated: true)
+        case .dragTarget:
+            dragCollapseTask?.cancel()
+        }
+        return updateDropZone(info)
+    }
+
+    /// Left half keeps the files, right half AirDrops them (the window is centered on the notch).
+    private func updateDropZone(_ info: NSDraggingInfo) -> NSDragOperation {
+        let point = container.convert(info.draggingLocation, from: nil)
+        let zone: DropZone = point.x < container.bounds.midX ? .keepOnShelf : .airDrop
+        if model.dragZone != zone { model.dragZone = zone }
+        return .copy
+    }
+
+    /// Debounced: the window resizing under the cursor can report a spurious exit.
+    private func dragExited() {
+        model.dragZone = nil
+        guard model.mode == .dragTarget else { return }
+        dragCollapseTask?.cancel()
+        dragCollapseTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.dragExitGrace)
+            guard !Task.isCancelled else { return }
+            self?.endDragTarget()
+        }
+    }
+
+    /// The drag finished somewhere (dropped elsewhere, or cancelled with Esc).
+    private func dragEnded() {
+        if model.mode == .dragTarget { endDragTarget() }
+    }
+
+    private func performDrop(_ info: NSDraggingInfo) -> Bool {
+        let urls = Self.fileURLs(in: info)
+        let promises = Self.filePromises(in: info)
+        guard !urls.isEmpty || !promises.isEmpty, let handler = dropHandler else {
+            endDragTarget()
+            return false
+        }
+        let zone: DropZone = model.mode == .expanded ? .keepOnShelf : (model.dragZone ?? .keepOnShelf)
+        if model.mode == .expanded { model.select(.shelf) } else { endDragTarget() }
+
+        let deliver: ([URL], Bool) -> Void = { [weak handler] files, staged in
+            guard !files.isEmpty else { return }
+            switch zone {
+            case .keepOnShelf: handler?.keep(files, moving: staged)
+            case .airDrop: handler?.airDrop(files)
+            }
+        }
+        deliver(urls, false)
+        // Promised files (Mail attachments, Photos, browser images) are written to a staging
+        // folder first, then moved onto the shelf.
+        if !promises.isEmpty {
+            let staging = FileManager.default.temporaryDirectory
+                .appendingPathComponent("NotchIncoming/\(UUID().uuidString)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            for promise in promises {
+                promise.receivePromisedFiles(atDestination: staging, options: [:], operationQueue: Self.promiseQueue) { url, error in
+                    guard error == nil else { return }
+                    DispatchQueue.main.async { MainActor.assumeIsolated { deliver([url], true) } }
+                }
+            }
+        }
+        return true
+    }
+
+    private static let promiseQueue: OperationQueue = {
+        let queue = OperationQueue()
+        queue.qualityOfService = .userInitiated
+        return queue
+    }()
+
+    #if DEBUG
+    /// Shows the drag target as if a file drag were over `zone` (nil = end), for screenshots.
+    func debugShowDragTarget(_ zone: DropZone?) {
+        guard let zone else { return endDragTarget() }
+        if model.mode != .dragTarget { apply(mode: .dragTarget, activity: activityCenter.current, animated: true) }
+        model.dragZone = zone
+    }
+    #endif
+
+    private func endDragTarget() {
+        dragCollapseTask?.cancel()
+        model.dragZone = nil
+        if model.mode == .dragTarget {
+            apply(mode: .closed, activity: activityCenter.current, animated: true)
+        }
+    }
+
+    /// The enabled module that accepts dropped files (the Shelf), if any.
+    private var dropHandler: FileDropHandling? {
+        model.registry.enabledModules.lazy.compactMap { $0 as? FileDropHandling }.first
+    }
+
+    private static func fileURLs(in info: NSDraggingInfo) -> [URL] {
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        // Finder can hand over file reference URLs (file:///.file/id=…); resolve them to paths.
+        return urls.map { ($0 as NSURL).filePathURL ?? $0 }
+    }
+
+    private static func filePromises(in info: NSDraggingInfo) -> [NSFilePromiseReceiver] {
+        info.draggingPasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil) as? [NSFilePromiseReceiver] ?? []
+    }
+
+    private static func hasFiles(_ info: NSDraggingInfo) -> Bool {
+        info.draggingPasteboard.canReadObject(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+            || info.draggingPasteboard.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil)
     }
 
     // MARK: Hover
@@ -289,4 +450,18 @@ final class NotchContainerView: NSView {
 
     override func mouseEntered(with event: NSEvent) { onMouseEntered?() }
     override func mouseExited(with event: NSEvent) { onMouseExited?() }
+
+    // MARK: File drops (forwarded to the controller)
+
+    var onDragEntered: ((NSDraggingInfo) -> NSDragOperation)?
+    var onDragUpdated: ((NSDraggingInfo) -> NSDragOperation)?
+    var onDragExited: (() -> Void)?
+    var onDragEnded: (() -> Void)?
+    var onDrop: ((NSDraggingInfo) -> Bool)?
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { onDragEntered?(sender) ?? [] }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { onDragUpdated?(sender) ?? [] }
+    override func draggingExited(_ sender: NSDraggingInfo?) { onDragExited?() }
+    override func draggingEnded(_ sender: NSDraggingInfo) { onDragEnded?() }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool { onDrop?(sender) ?? false }
 }

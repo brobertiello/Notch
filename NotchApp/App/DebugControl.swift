@@ -7,7 +7,8 @@ import os
 ///
 /// Commands: open, close, toggle, peek, tab:<moduleID>, enable:<moduleID>, disable:<moduleID>,
 /// simulate:<0-3> (LiveActivity.Kind raw value), clear,
-/// media:<toggle|next|previous|spotify|music|upnext|play-upnext-1…3>.
+/// media:<toggle|next|previous|spotify|music|upnext|play-upnext-1…3>,
+/// shelf:add:<path>, shelf:clear, dragtarget:<keep|airdrop|end>.
 @MainActor
 final class DebugControl {
     static let notificationName = Notification.Name("com.brobertiello.notch.debug")
@@ -58,6 +59,13 @@ final class DebugControl {
         case "simulate": Int(argument).flatMap(LiveActivity.Kind.init(rawValue:)).map(debugActivities.simulate)
         case "clear": debugActivities.clear()
         case "media": runMedia(argument, registry: registry)
+        case "shelf":
+            let store = (registry.module(.shelf) as? ShelfModule)?.store
+            if argument.hasPrefix("add:") { store?.add([URL(fileURLWithPath: String(argument.dropFirst(4)))]) }
+            if argument == "clear" { store?.clear() }
+        case "dragtarget":
+            let zone: DropZone? = argument == "keep" ? .keepOnShelf : argument == "airdrop" ? .airDrop : nil
+            screenManager.activeController?.debugShowDragTarget(zone)
         default: Logger.app.error("Unknown debug command: \(command)")
         }
     }

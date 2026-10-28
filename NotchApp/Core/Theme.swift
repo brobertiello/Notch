@@ -37,6 +37,21 @@ enum Theme {
             "switchOn": 0x34C759,
             "switchOff": 0x3A3A40,
             "switchKnob": 0xFFFFFF,
+            "fileBadge.image": 0x2B3A55,
+            "fileBadge.document": 0x55302B,
+            "fileBadge.archive": 0x2C2C30,
+            "fileBadge.audio": 0x45305A,
+            "fileBadge.video": 0x553F2B,
+            "fileBadge.code": 0x2F4A3A,
+            "fileBadge.folder": 0x2B4A55,
+            "fileBadge.other": 0x303036,
+            "fileBadge.text": 0xE6E6EA,
+            "dropZone.border": 0x5A5A62,
+            "dropZone.borderActive": 0xA1A1A8,
+            "dropZone.bg": 0x121214,
+            "dropZone.bgActive": 0x1C1C20,
+            "airdropActive.border": 0xA9D0FF,
+            "airdropActive.bg": 0x15263A,
         ]
 
         private static func token(_ path: String) -> Color {
@@ -75,13 +90,33 @@ enum Theme {
         static let switchOn = token("switchOn")
         static let switchOff = token("switchOff")
         static let switchKnob = token("switchKnob")
+        /// Shelf type-badge backgrounds by file category (keyed in `ShelfFileKind`).
+        static let fileBadgeImage = token("fileBadge.image")
+        static let fileBadgeDocument = token("fileBadge.document")
+        static let fileBadgeArchive = token("fileBadge.archive")
+        static let fileBadgeAudio = token("fileBadge.audio")
+        static let fileBadgeVideo = token("fileBadge.video")
+        static let fileBadgeCode = token("fileBadge.code")
+        static let fileBadgeFolder = token("fileBadge.folder")
+        static let fileBadgeOther = token("fileBadge.other")
+        static let fileBadgeText = token("fileBadge.text")
+        /// "Keep on Shelf" zone of the drag target; `Active` = under the cursor.
+        static let dropZoneBorder = token("dropZone.border")
+        static let dropZoneBorderActive = token("dropZone.borderActive")
+        static let dropZoneBg = token("dropZone.bg")
+        static let dropZoneBgActive = token("dropZone.bgActive")
+        /// AirDrop zone under the cursor.
+        static let airdropActiveBorder = token("airdropActive.border")
+        static let airdropActiveBg = token("airdropActive.bg")
     }
 
     enum FontSize {
+        static let micro: CGFloat = 10
         static let caption: CGFloat = 11
         static let small: CGFloat = 12
         static let tab: CGFloat = 12.5
         static let body: CGFloat = 13
+        static let section: CGFloat = 14
         static let title: CGFloat = 15
         static let headline: CGFloat = 22
         static let display: CGFloat = 30
@@ -180,6 +215,28 @@ enum Theme {
         static let mediaWaveformPageHeight: CGFloat = 30
         static let mediaWaveformPageBar: CGFloat = 4
         static let mediaWaveformPageGap: CGFloat = 3
+
+        static let shelfSectionPadding: CGFloat = 18
+        static let shelfGridGap: CGFloat = 14
+        static let shelfTileHeight: CGFloat = 92
+        static let shelfRemoveButton: CGFloat = 22
+        /// How far the × button sticks out past the tile's top-right corner.
+        static let shelfRemoveOffset: CGFloat = 6
+        static let shelfHomePreview: CGFloat = 52
+        static let shelfPreviewGap: CGFloat = 8
+        static let shelfButtonPaddingV: CGFloat = 9
+        static let shelfHomeButtonPadding: CGFloat = 7
+        /// Dashed/solid outline of the shelf section, Home card and drop zones.
+        static let shelfBorderWidth: CGFloat = 1.5
+        static let shelfDashLength: CGFloat = 5
+        static let shelfDashGap: CGFloat = 4
+
+        static let dropZoneInset: CGFloat = 14
+        /// Gap between the hardware notch's bottom and the drop zones.
+        static let dropZoneCameraGap: CGFloat = 4
+        static let dropZoneGlyph: CGFloat = 16
+        static let dropZoneActiveScale: CGFloat = 1.03
+        static let dropZoneInactiveOpacity: CGFloat = 0.6
     }
 
     enum Motion {

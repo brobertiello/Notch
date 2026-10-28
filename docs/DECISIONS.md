@@ -190,3 +190,61 @@ not at all), the fallback is a keyboard event tap, which needs Accessibility per
   rows and click-to-play from Up next (need a playlist in the Music library) and skipping in Music.
 - Note: with ad-hoc signing, TCC permissions (Automation now, Accessibility in M6) are tied to the
   build's code hash and are re-prompted after every rebuild until a stable signing identity is set up.
+
+## 2026-10-27 — M4 Shelf, AirDrop, drag target
+
+**Files are copied, not referenced.** Dropped files are copied (`FileManager.copyItem`, which clones
+on APFS: instant, no extra space on the same volume) to
+`~/Library/Application Support/Notch/Shelf/<uuid>/<name>`, indexed in `index.json` there. The shelf
+keeps working if the original is moved or deleted; dragging a tile out hands over the shelf copy.
+Folders are copied whole. Re-dropping a file that's already on the shelf is ignored. On load,
+entries whose files vanished are dropped and unknown folders (interrupted copies) are deleted.
+
+**Expiry** defaults to 24 h (`shelfLifetimeHours` in UserDefaults; settings UI in M9). Instead of an
+hourly sweep, the store sweeps on start and schedules one wake-up at the next expiry.
+
+**Drag target is driven from AppKit.** The panel's content view is the `NSDraggingDestination`:
+a file drag entering the closed notch (or peek) grows it into the 460×116 two-zone target; the
+cursor's half picks the zone (left Keep on Shelf, right AirDrop — the window is centered on the
+notch); drops on the open panel go straight to the Shelf and switch to its tab. Exits are debounced
+150 ms because the window resizes under the cursor. Drags that start inside Notch (shelf tiles) are
+rejected so dragging a tile out over the notch can't re-add it. The window layer finds the drop
+handler through `FileDropHandling` on enabled modules, so a disabled Shelf disables the target.
+The target area is the notch window itself (event-driven, no global drag monitoring); widen it later
+if the 179×32 pt notch proves too small a target.
+
+**AirDrop** uses `NSSharingService(.sendViaAirDrop)` after `canPerform`, activating the app first so
+the sheet isn't hidden behind the front app (the one intentional focus change). Dropping on the
+AirDrop zone when AirDrop is unavailable keeps the files on the Shelf instead, with a message.
+
+**Thumbnails** are QuickLook `.thumbnail` representations generated on demand when a tile appears
+(icons are excluded so non-previewable files keep the design's type badge); they're dropped from
+memory while the module is disabled.
+
+**M4 independent review + tests (2026-10-27)** — fixed:
+- *Open panel couldn't take a drop:* outside left-clicks now close on mouse-up and only when no drag
+  started (drag pasteboard change count), so pressing in Finder to drag onto the panel no longer
+  closes it first.
+- *Drops falling through:* the collapsing window no longer ignores the mouse while a button is down;
+  a drag moving back over a collapsing target re-grows it; leaving always clears the drop zone.
+- *Data safety:* copies are staged in `<id>.partial` and renamed when complete; `load()` never
+  deletes completed item folders — ones the index doesn't list (missing/unreadable index, failed
+  index write) are recovered, only `*.partial` leftovers are removed; edits before `start()` are
+  ignored; index dates are exact epoch seconds (older ISO 8601 indexes still load).
+- *Copy pipeline:* one file at a time on a serial dispatch queue (not the Swift cooperative pool),
+  each item appears when its copy finishes, an epoch counter cancels queued copies on `stop()` and
+  `clear()` (finished ones are discarded), failures are reported per drop, and timestamps are
+  strictly ordered so newest-first keeps the dropped order across restarts.
+- *File promises* (Mail attachments, Photos, browser images) are accepted: received into a
+  temporary folder, then moved onto the shelf (or AirDropped). Finder file-reference URLs are
+  resolved to paths.
+- *Thumbnails* were double-scaled (4× pixels); now generated at the requesting view's pixel size
+  and regenerated when a bigger view asks.
+- *AirDrop focus:* the share starts after the drop/click handler returns (activation mid-drag can
+  be refused) and focus returns to the previously frontmost app when the share finishes or fails.
+
+**Pending owner verification (deferred by the owner):** Finder drag onto the closed notch and onto
+the open panel; dragging a tile into Mail; whether Finder copies or *moves* a tile dragged out
+(SwiftUI's drag operation mask decides — if it moves, switch tiles to an AppKit drag source with a
+copy-only mask); a Mail/Photos promised-file drop; AirDrop sheet appearing in front and focus
+returning afterwards; Apple Music Up next with a library playlist.

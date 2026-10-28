@@ -95,6 +95,21 @@ struct ThemeTests {
             "switchOn": Theme.Colors.switchOn,
             "switchOff": Theme.Colors.switchOff,
             "switchKnob": Theme.Colors.switchKnob,
+            "fileBadge.image": Theme.Colors.fileBadgeImage,
+            "fileBadge.document": Theme.Colors.fileBadgeDocument,
+            "fileBadge.archive": Theme.Colors.fileBadgeArchive,
+            "fileBadge.audio": Theme.Colors.fileBadgeAudio,
+            "fileBadge.video": Theme.Colors.fileBadgeVideo,
+            "fileBadge.code": Theme.Colors.fileBadgeCode,
+            "fileBadge.folder": Theme.Colors.fileBadgeFolder,
+            "fileBadge.other": Theme.Colors.fileBadgeOther,
+            "fileBadge.text": Theme.Colors.fileBadgeText,
+            "dropZone.border": Theme.Colors.dropZoneBorder,
+            "dropZone.borderActive": Theme.Colors.dropZoneBorderActive,
+            "dropZone.bg": Theme.Colors.dropZoneBg,
+            "dropZone.bgActive": Theme.Colors.dropZoneBgActive,
+            "airdropActive.border": Theme.Colors.airdropActiveBorder,
+            "airdropActive.bg": Theme.Colors.airdropActiveBg,
         ]
         #expect(Set(constants.keys) == Set(Theme.Colors.hex.keys))
         for (path, color) in constants {
@@ -106,10 +121,12 @@ struct ThemeTests {
     // MARK: Numbers
 
     private static let numbers: [String: CGFloat] = [
+        "font.size.micro": Theme.FontSize.micro,
         "font.size.caption": Theme.FontSize.caption,
         "font.size.small": Theme.FontSize.small,
         "font.size.tab": Theme.FontSize.tab,
         "font.size.body": Theme.FontSize.body,
+        "font.size.section": Theme.FontSize.section,
         "font.size.title": Theme.FontSize.title,
         "font.size.headline": Theme.FontSize.headline,
         "font.size.display": Theme.FontSize.display,
@@ -181,6 +198,23 @@ struct ThemeTests {
         "size.media.waveformPageHeight": Theme.Size.mediaWaveformPageHeight,
         "size.media.waveformPageBar": Theme.Size.mediaWaveformPageBar,
         "size.media.waveformPageGap": Theme.Size.mediaWaveformPageGap,
+        "size.shelf.sectionPadding": Theme.Size.shelfSectionPadding,
+        "size.shelf.gridGap": Theme.Size.shelfGridGap,
+        "size.shelf.tileHeight": Theme.Size.shelfTileHeight,
+        "size.shelf.removeButton": Theme.Size.shelfRemoveButton,
+        "size.shelf.removeOffset": Theme.Size.shelfRemoveOffset,
+        "size.shelf.homePreview": Theme.Size.shelfHomePreview,
+        "size.shelf.previewGap": Theme.Size.shelfPreviewGap,
+        "size.shelf.buttonPaddingV": Theme.Size.shelfButtonPaddingV,
+        "size.shelf.homeButtonPadding": Theme.Size.shelfHomeButtonPadding,
+        "size.shelf.borderWidth": Theme.Size.shelfBorderWidth,
+        "size.shelf.dashLength": Theme.Size.shelfDashLength,
+        "size.shelf.dashGap": Theme.Size.shelfDashGap,
+        "size.dropZone.inset": Theme.Size.dropZoneInset,
+        "size.dropZone.cameraGap": Theme.Size.dropZoneCameraGap,
+        "size.dropZone.glyph": Theme.Size.dropZoneGlyph,
+        "size.dropZone.activeScale": Theme.Size.dropZoneActiveScale,
+        "size.dropZone.inactiveOpacity": Theme.Size.dropZoneInactiveOpacity,
     ]
 
     @Test func numericTokensMatchTheme() throws {
