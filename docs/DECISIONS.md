@@ -248,3 +248,24 @@ the open panel; dragging a tile into Mail; whether Finder copies or *moves* a ti
 (SwiftUI's drag operation mask decides — if it moves, switch tiles to an AppKit drag source with a
 copy-only mask); a Mail/Photos promised-file drop; AirDrop sheet appearing in front and focus
 returning afterwards; Apple Music Up next with a library playlist.
+
+## 2026-10-27 — M5 Home: Today card, weather, calendar, grid
+
+**Weather from Open-Meteo** (keyless; WeatherKit needs a paid developer account and entitlement).
+Location defaults to Cupertino, CA (37.3230, -122.0322) and can be overridden with a JSON
+`weatherLocation` in UserDefaults (settings UI in M9); °F. Only the city-level coordinates are sent.
+**No background refresh:** SPEC says "refresh every 30 min" — instead `refreshIfStale()` runs when
+the Today card appears and refetches if the data is older than 30 min (failures retry after 5 min).
+Whenever the card is visible its data is at most 30 min old, and nothing runs while it isn't.
+
+**Calendar via EventKit** (`requestFullAccessToEvents`), asked the first time Home is shown so the
+prompt has context. The card shows the event in progress or the next timed event today (all-day
+events only when no timed event is left) and refreshes on appear and on `EKEventStoreChanged`.
+With ad-hoc signing, the Calendar grant may be re-prompted after rebuilds (see signing note).
+
+**Home is a fixed module** (`HomeModule`, id `.home`, never listed in Settings) that owns the
+weather and calendar services so they get the normal start/stop lifecycle; its Home card is the
+Today card. `HomePage` lays out every enabled module's Home card with `HomeGrid` — CSS-grid
+auto-flow on 1.35fr/1fr/1fr columns, 200 pt rows — in the SPEC order Now playing · Today ·
+Pomodoro · Claude agents (span 2, via `NotchModule.homeCardSpan`) · Shelf. Web and Mirror have no
+Home card (SPEC). This replaces the M3-era per-row `homeCardWeight`.

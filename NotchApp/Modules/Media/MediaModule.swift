@@ -9,7 +9,6 @@ final class MediaModule: NotchModule {
     let icon = "music.note"
     let summary = "Spotify, Apple Music, browser audio"
     let tabSide = TabSide.left
-    let homeCardWeight = Theme.Size.homeWideCardWeight
 
     let controller = MediaController()
     let volume = SystemVolume()

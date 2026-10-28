@@ -1,52 +1,42 @@
 import SwiftUI
 
-/// Home: cards from enabled modules, three per row, each as wide as its module's
-/// `homeCardWeight` (Now playing is 1.35× — SPEC §2.2). Disabled modules' cards disappear and
-/// the rows reflow; a short last row keeps the column widths. The full M5 layout (Today card,
-/// spans) builds on this.
+/// Home (SPEC §2.2): every enabled module's Home card on a 3-column grid (1.35fr · 1fr · 1fr,
+/// 200 pt rows) in `HomeGrid.order`, placed like CSS grid auto-flow so disabled modules' cards
+/// disappear and the rest reflow.
 struct HomePage: View {
     let registry: ModuleRegistry
 
-    private static let columns = 3
-
     private struct Entry: Identifiable {
         let id: ModuleID
-        let weight: CGFloat
+        let span: Int
         let card: AnyView
     }
 
+    private static let columnWeights: [CGFloat] = [Theme.Size.homeWideCardWeight, 1, 1]
+
     var body: some View {
-        let entries = registry.enabledModules.compactMap { module in
-            module.homeCard().map { Entry(id: module.id, weight: module.homeCardWeight, card: $0) }
+        let entries = orderedModules.compactMap { module in
+            module.homeCard().map { Entry(id: module.id, span: module.homeCardSpan, card: $0) }
         }
-        let rows = stride(from: 0, to: entries.count, by: Self.columns).map {
-            Array(entries[$0..<min($0 + Self.columns, entries.count)])
-        }
-        VStack(spacing: Theme.Spacing.lg) {
-            ForEach(rows.indices, id: \.self) { index in
-                HomeRow(entries: rows[index])
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-    }
-
-    private struct HomeRow: View {
-        let entries: [Entry]
-
-        var body: some View {
-            GeometryReader { proxy in
-                let gaps = Theme.Spacing.lg * CGFloat(HomePage.columns - 1)
-                // Empty slots count as one column each so a short row keeps the grid.
-                let total = entries.reduce(0) { $0 + $1.weight } + CGFloat(HomePage.columns - entries.count)
-                let unit = max(0, proxy.size.width - gaps) / total
-                HStack(spacing: Theme.Spacing.lg) {
-                    ForEach(entries) { entry in
-                        entry.card.frame(width: unit * entry.weight)
-                    }
+        let placements = HomeGrid.place(spans: entries.map(\.span), columns: Self.columnWeights.count)
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(zip(entries, placements)), id: \.0.id) { entry, placement in
+                    let frame = HomeGrid.frame(for: placement, weights: Self.columnWeights, width: proxy.size.width,
+                                               rowHeight: Theme.Size.homeRowHeight, gap: Theme.Spacing.lg)
+                    entry.card
+                        .frame(width: frame.width, height: frame.height)
+                        .offset(x: frame.minX, y: frame.minY)
                 }
             }
-            .frame(height: Theme.Size.homeRowHeight)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+    }
+
+    private var orderedModules: [any NotchModule] {
+        let enabled = registry.enabledModules
+        let ranked = HomeGrid.order.compactMap { id in enabled.first { $0.id == id } }
+        return ranked + enabled.filter { !HomeGrid.order.contains($0.id) }
     }
 }
 

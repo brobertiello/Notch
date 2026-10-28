@@ -10,7 +10,7 @@ struct SettingsPage: View {
             Card {
                 VStack(alignment: .leading, spacing: 2) {
                     SectionTitle(title: "Modules", detail: "turning one off removes its tab and Home card")
-                    ForEach(registry.modules, id: \.id) { module in
+                    ForEach(registry.modules.filter { !$0.id.isFixedPage }, id: \.id) { module in
                         SettingRow(title: module.title, detail: module.summary, sideLabel: module.tabSide.label,
                                    isOn: Binding(get: { registry.isEnabled(module.id) },
                                                  set: { registry.setEnabled(module.id, $0) }))

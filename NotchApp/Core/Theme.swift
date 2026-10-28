@@ -175,6 +175,13 @@ enum Theme {
         static let homeRowHeight: CGFloat = 200
         /// Relative width of the Home "Now playing" card (SPEC §2.2: 1.35fr · 1fr · 1fr).
         static let homeWideCardWeight: CGFloat = 1.35
+        /// Letter spacing of the Today card's big date (display size).
+        static let displayTracking: CGFloat = -0.5
+        /// Today card current temperature.
+        static let temperature: CGFloat = 18
+        static let eventBarWidth: CGFloat = 3
+        static let eventBarHeight: CGFloat = 26
+        static let eventBarRadius: CGFloat = 2
         // closedWidth.idle is "hardware": the measured notch width, not a constant.
         static let closedWidthMusic: CGFloat = 290
         static let closedWidthTimer: CGFloat = 300

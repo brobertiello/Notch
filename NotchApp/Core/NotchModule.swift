@@ -20,8 +20,8 @@ protocol NotchModule: AnyObject {
     var tabSide: TabSide { get }
     /// Shows a small dot on the tab (e.g. Agents while a permission request is pending).
     var needsAttention: Bool { get }
-    /// Relative width of the Home card within its row (1 = one column).
-    var homeCardWeight: CGFloat { get }
+    /// Home grid columns the Home card spans (SPEC §2.2: Claude agents spans 2).
+    var homeCardSpan: Int { get }
 
     func start()
     func stop()
@@ -33,7 +33,7 @@ protocol NotchModule: AnyObject {
 
 extension NotchModule {
     var needsAttention: Bool { false }
-    var homeCardWeight: CGFloat { 1 }
+    var homeCardSpan: Int { 1 }
     func homeCard() -> AnyView? { nil }
     func settingsView() -> AnyView? { nil }
 }
