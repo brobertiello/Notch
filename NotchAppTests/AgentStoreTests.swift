@@ -404,3 +404,47 @@ struct AgentStoreBehaviorTests {
         #expect(store.sessions.count == 2)
     }
 }
+
+/// AskUserQuestion / ExitPlanMode arrive as PermissionRequests but are questions: no Allow/Deny,
+/// answered in Claude's own picker (the store doesn't hold them).
+@MainActor
+@Suite("AgentStore questions")
+struct AgentStoreQuestionTests {
+    private func question(_ text: String, session: String = "s1") -> HookEvent {
+        event(.permissionRequest, session: session, tool: "AskUserQuestion", summary: text)
+    }
+
+    @Test func questionIsQueuedAsQuestion() throws {
+        let store = AgentStore(now: { t0 })
+        store.apply(event(.preToolUse, tool: "AskUserQuestion", summary: "Which layout?"), host: terminal)
+        store.apply(question("Which layout?"), host: terminal)
+        let request = try #require(store.pending.first)
+        #expect(request.isQuestion)
+        #expect(request.summary == "Which layout?")
+        #expect(store.session("s1")?.status == .needsYou)
+        #expect(store.session("s1")?.statusText == "Asking you a question")
+        #expect(AgentText.title(for: request) == "Claude has a question")
+        #expect(AgentText.shortAction(for: request) == "Which layout?")
+    }
+
+    @Test func planApprovalIsAQuestion() throws {
+        let store = AgentStore(now: { t0 })
+        store.apply(event(.permissionRequest, tool: "ExitPlanMode", summary: "Plan ready for review"), host: nil)
+        #expect(try #require(store.pending.first).isQuestion)
+        #expect(store.session("s1")?.statusText == "Plan ready for review")
+    }
+
+    @Test func nextToolClearsTheQuestionButNotPermissions() {
+        let store = AgentStore(now: { t0 })
+        store.apply(question("Which layout?", session: "a"), host: nil)
+        store.apply(event(.permissionRequest, session: "b", tool: "Bash", summary: "ls"), host: nil)
+        store.apply(event(.notification, session: "a", message: "Claude is waiting for your input"), host: nil)
+        #expect(store.pending.count == 2)                       // picker still up
+        store.apply(bash("swift build", session: "a"), host: nil)
+        #expect(store.pending.map(\.toolName) == ["Bash"])
+    }
+
+    @Test func permissionsAreNotQuestions() {
+        #expect(PendingPermission.questionTools == ["AskUserQuestion", "ExitPlanMode"])
+    }
+}

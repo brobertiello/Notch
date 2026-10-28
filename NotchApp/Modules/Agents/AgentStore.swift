@@ -58,7 +58,9 @@ final class AgentStore {
         let host = sessions.first { $0.id == event.sessionID }?.host
             ?? AgentHosts.host(forProcess: event.claudePID, termProgram: event.termProgram)
         apply(event, host: host)
-        guard event.name == .permissionRequest, let request = pending.last, request.sessionID == event.sessionID else {
+        // Questions aren't held: no decision lets Claude show its own picker in the terminal.
+        guard event.name == .permissionRequest, let request = pending.last, request.sessionID == event.sessionID,
+              !request.isQuestion else {
             return responder.respond()
         }
         hold(request, responder: responder)
@@ -82,6 +84,10 @@ final class AgentStore {
                 id: UUID(), sessionID: event.sessionID, toolName: event.toolName ?? "Tool",
                 summary: event.toolSummary ?? event.toolName ?? "", cwd: event.cwd,
                 suggestions: suggestions, ruleLabel: HookDecoding.ruleLabel(from: suggestions), receivedAt: event.receivedAt))
+        case .preToolUse:
+            // A question's answer isn't reported back; Claude starting its next tool means it was
+            // answered. (Not on Notification: Claude notifies while its picker is still up.)
+            pending.removeAll { $0.sessionID == event.sessionID && $0.isQuestion }
         case .userPromptSubmit, .stop, .stopFailure:
             // The turn moved on: a still-held request was answered elsewhere. (Not PreToolUse:
             // with parallel tool calls another tool's PreToolUse can arrive while one is held; an
@@ -120,6 +126,14 @@ final class AgentStore {
             s.status = .working
             s.statusText = tool == "Bash" ? "Running \(summary)" : "\(tool) · \(summary)"
             if ["Edit", "MultiEdit", "Write", "NotebookEdit"].contains(tool), let file = event.toolSummary { s.filesTouched.insert(file) }
+            activity = s.statusText
+        case .permissionRequest where event.toolName == "AskUserQuestion":
+            s.status = .needsYou
+            s.statusText = "Asking you a question"
+            activity = "Asked: \(event.toolSummary ?? "a question")"
+        case .permissionRequest where event.toolName == "ExitPlanMode":
+            s.status = .needsYou
+            s.statusText = "Plan ready for review"
             activity = s.statusText
         case .permissionRequest:
             s.status = .needsYou
@@ -184,6 +198,11 @@ final class AgentStore {
 
     func jump(to session: AgentSession) {
         AgentHosts.activate(session.host)
+    }
+
+    /// A question is answered in Claude's own picker: bring its terminal/IDE forward.
+    func answer(_ request: PendingPermission) {
+        if let session = session(request.sessionID) { jump(to: session) }
     }
 
     private func hold(_ request: PendingPermission, responder: HookResponder) {

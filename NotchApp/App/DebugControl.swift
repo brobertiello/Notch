@@ -74,6 +74,9 @@ final class DebugControl {
             case "focus": tools.timer.select(.focus)
             case "plus": tools.timer.adjust(by: 60)
             case "minus": tools.timer.adjust(by: -60)
+            case "add": tools.timer.addTimer()
+            case "next": tools.timer.timers.others.first.map { tools.timer.selectTimer($0.id) }
+            case "remove": tools.timer.timers.others.last.map { tools.timer.removeTimer($0.id) }
             case let text where text.hasPrefix("set:"): Int(text.dropFirst(4)).map { tools.timer.setDuration(minutes: $0) }
             case let text where text.hasPrefix("add:"): tools.todos.add(String(text.dropFirst(4)))
             default: break

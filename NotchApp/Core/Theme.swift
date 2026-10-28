@@ -155,6 +155,8 @@ enum Theme {
         /// Pomodoro Home card countdown.
         static let timerMedium: CGFloat = 20
         static let timerLarge: CGFloat = 34
+        /// Tools page countdown inside the (compact) ring.
+        static let timerPage: CGFloat = 26
     }
 
     enum Fonts {
@@ -174,6 +176,7 @@ enum Theme {
         static var display: Font { ui(FontSize.display) }
         static var timerMedium: Font { mono(FontSize.timerMedium, weight: .semibold) }
         static var timerLarge: Font { mono(FontSize.timerLarge, weight: .semibold) }
+        static var timerPage: Font { mono(FontSize.timerPage, weight: .semibold) }
     }
 
     enum Radius {
@@ -289,10 +292,10 @@ enum Theme {
         static let pomodoroRingPeekStroke: CGFloat = 4
         static let pomodoroRingHome: CGFloat = 96
         static let pomodoroRingHomeStroke: CGFloat = 6
-        static let pomodoroRingPage: CGFloat = 170
-        static let pomodoroRingPageStroke: CGFloat = 8
+        static let pomodoroRingPage: CGFloat = 118
+        static let pomodoroRingPageStroke: CGFloat = 7
         /// Space between the phase chips and the Tools-page ring.
-        static let pomodoroRingPageGap: CGFloat = 26
+        static let pomodoroRingPageGap: CGFloat = 12
         static let pomodoroChipPaddingV: CGFloat = 5
         static let pomodoroButtonPaddingV: CGFloat = 9
         static let pomodoroButtonPaddingH: CGFloat = 22
@@ -302,6 +305,11 @@ enum Theme {
         static let pomodoroAdjustButton: CGFloat = 28
         static let pomodoroCustomFieldWidth: CGFloat = 30
         static let pomodoroChipIconGap: CGFloat = 3
+        /// Rows for the other timers under the big one.
+        static let pomodoroListRing: CGFloat = 22
+        static let pomodoroListRingStroke: CGFloat = 3
+        static let pomodoroListRowPaddingV: CGFloat = 6
+        static let pomodoroListGap: CGFloat = 6
 
         static let todoCheckbox: CGFloat = 16
         static let todoCheckboxBorder: CGFloat = 1.5

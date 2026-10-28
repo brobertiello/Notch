@@ -487,3 +487,23 @@ end by a minute, running or paused; time already spent stays spent, and it never
 a minute. Custom/adjusted lengths last for that run only — the next phase starts at its preset.
 `PomodoroMachine` gained `duration` (decoded as the preset for timers saved before this).
 Owner check: typing in the minutes field (needs a real click for focus-on-demand).
+
+## 2026-10-27 — Several timers; questions aren't permissions
+
+**Up to four timers (owner request, "swappable" option).** `PomodoroTimerSet` (pure, tested)
+holds 1–4 full Pomodoro timers, each with its own phase, cycle and length; one is selected. The
+Tools column shows the selected timer smaller (ring 170 → 118 pt, countdown 26 pt, "Timer N ·
+sessions today" under it) and the others below as rows — mini ring, countdown, phase, play/pause,
+remove — with "Add timer" until there are four. Clicking a row brings it up top; adding selects
+the new timer. The closed-notch ears, peek and Home card follow the *featured* timer: the selected
+one while it runs, else the running one that ends soonest. One wake-up is scheduled for the
+earliest end; notifications say "Timer N" when there are several. Saved single timers migrate.
+The smaller ring also fixes the Pomodoro column spilling into the gap (the 170 pt ring with −/+
+was wider than a third of the page), so the three Tools columns are equal again.
+
+**AskUserQuestion / ExitPlanMode showed Allow/Deny.** Claude sends them as PermissionRequests,
+but Allow/Deny can't pick an answer or approve a plan. They're now marked as questions: the hook
+is answered at once with no decision (Claude shows its own picker, nothing is held), and the ear,
+peek, Agents page and Home card show the question text with "Answer in <terminal>", which brings
+the host forward. The question clears when that session's next tool starts (or the turn ends).
+Owner check: the next time Claude asks a question, the notch should show it with "Answer".

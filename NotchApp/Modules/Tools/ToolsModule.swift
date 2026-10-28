@@ -28,8 +28,8 @@ final class ToolsModule: NotchModule {
 
     init(activityCenter: ActivityCenter) {
         self.activityCenter = activityCenter
-        timer.onPhaseFinished = { finished, next in
-            Self.notify(finished: finished, next: next)
+        timer.onPhaseFinished = { finished, next, number in
+            Self.notify(finished: finished, next: next, number: number)
         }
         clipboard.onPasted = { NotchCommands.closePanel() }
     }
@@ -94,7 +94,7 @@ final class ToolsModule: NotchModule {
         }
     }
 
-    private static func notify(finished: PomodoroPhase, next: PomodoroPhase) {
+    private static func notify(finished: PomodoroPhase, next: PomodoroPhase, number: Int?) {
         let content = UNMutableNotificationContent()
         switch finished {
         case .focus:
@@ -104,6 +104,7 @@ final class ToolsModule: NotchModule {
             content.title = "Break's over"
             content.body = "Ready for another focus session?"
         }
+        if let number { content.subtitle = "Timer \(number)" }
         if UserDefaults.standard.object(forKey: soundKey) as? Bool ?? true { content.sound = .default }
         let request = UNNotificationRequest(identifier: "pomodoro-\(UUID().uuidString)", content: content, trigger: nil)
         UNUserNotificationCenter.current().add(request)

@@ -57,6 +57,11 @@ enum JSONValue: Sendable, Equatable, Codable {
         return nil
     }
 
+    subscript(index: Int) -> JSONValue? {
+        if case .array(let a) = self, a.indices.contains(index) { return a[index] }
+        return nil
+    }
+
     var string: String? {
         if case .string(let s) = self { return s }
         return nil
@@ -88,6 +93,12 @@ struct PendingPermission: Identifiable, Equatable, Sendable {
     /// Human-readable rule for the "Always allow …" button ("Bash(npm test)").
     let ruleLabel: String?
     let receivedAt: Date
+
+    /// Tools whose "permission" is really a question for the user — pick an answer, approve a
+    /// plan. Allow/Deny can't answer those: Claude shows its own picker and the notch points
+    /// there.
+    static let questionTools: Set<String> = ["AskUserQuestion", "ExitPlanMode"]
+    var isQuestion: Bool { Self.questionTools.contains(toolName) }
 }
 
 struct AgentActivity: Identifiable, Equatable, Sendable {

@@ -458,3 +458,13 @@ struct UsageTests {
         #expect(HookDecoding.statusLine(AgentUsage(costUSD: 3)) == "")
     }
 }
+
+@Suite("Question tool summaries")
+struct QuestionSummaryTests {
+    @Test func askUserQuestionUsesTheFirstQuestion() throws {
+        let input = try json(#"{"questions":[{"question":"Which layout?","header":"Layout","options":[]},{"question":"Second?"}]}"#)
+        #expect(HookDecoding.toolSummary(tool: "AskUserQuestion", input: input) == "Which layout?")
+        #expect(HookDecoding.toolSummary(tool: "AskUserQuestion", input: nil) == "AskUserQuestion")
+        #expect(HookDecoding.toolSummary(tool: "ExitPlanMode", input: try json(#"{"plan":"…"}"#)) == "Plan ready for review")
+    }
+}

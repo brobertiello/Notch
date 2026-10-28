@@ -145,6 +145,7 @@ struct ThemeTests {
         "font.size.display": Theme.FontSize.display,
         "font.size.timerMedium": Theme.FontSize.timerMedium,
         "font.size.timerLarge": Theme.FontSize.timerLarge,
+        "font.size.timerPage": Theme.FontSize.timerPage,
 
         "radius.notchClosedBottom": Theme.Radius.notchClosedBottom,
         "radius.dragTargetBottom": Theme.Radius.dragTargetBottom,
@@ -252,6 +253,10 @@ struct ThemeTests {
         "size.pomodoro.adjustButton": Theme.Size.pomodoroAdjustButton,
         "size.pomodoro.customFieldWidth": Theme.Size.pomodoroCustomFieldWidth,
         "size.pomodoro.chipIconGap": Theme.Size.pomodoroChipIconGap,
+        "size.pomodoro.listRing": Theme.Size.pomodoroListRing,
+        "size.pomodoro.listRingStroke": Theme.Size.pomodoroListRingStroke,
+        "size.pomodoro.listRowPaddingV": Theme.Size.pomodoroListRowPaddingV,
+        "size.pomodoro.listGap": Theme.Size.pomodoroListGap,
         "size.todo.checkbox": Theme.Size.todoCheckbox,
         "size.todo.checkboxBorder": Theme.Size.todoCheckboxBorder,
         "size.todo.checkboxRadius": Theme.Size.todoCheckboxRadius,

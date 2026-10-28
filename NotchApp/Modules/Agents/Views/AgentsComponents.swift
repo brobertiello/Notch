@@ -223,9 +223,16 @@ enum AgentText {
         store.sessions.first { $0.id == request.sessionID }?.host?.name
     }
 
+    /// Questions are answered in Claude's own picker: "Answer in Terminal".
+    static func answerTitle(for request: PendingPermission, in store: AgentStore) -> String {
+        "Answer in \(hostName(for: request, in: store) ?? "terminal")"
+    }
+
     /// Permission card title: "Run a shell command", "Edit a file", …
     static func title(for request: PendingPermission) -> String {
         switch request.toolName {
+        case "AskUserQuestion": "Claude has a question"
+        case "ExitPlanMode": "Review the plan"
         case "Bash": "Run a shell command"
         case "Edit", "MultiEdit", "NotebookEdit": "Edit a file"
         case "Write": "Write a file"
@@ -239,6 +246,8 @@ enum AgentText {
     /// Home row: "wants to run", "wants to edit", …
     static func verb(for request: PendingPermission) -> String {
         switch request.toolName {
+        case "AskUserQuestion": "is asking"
+        case "ExitPlanMode": "has a plan ready"
         case "Bash": "wants to run"
         case "Edit", "MultiEdit", "NotebookEdit", "Write": "wants to edit"
         case "Read": "wants to read"
@@ -251,6 +260,7 @@ enum AgentText {
     /// Right ear: "npm test?", "Edit App.swift?".
     static func shortAction(for request: PendingPermission) -> String {
         let summary = request.summary.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        if request.isQuestion { return summary.isEmpty ? title(for: request) : summary }
         if request.toolName == "Bash", !summary.isEmpty { return "\(summary)?" }
         if fileTools.contains(request.toolName), !summary.isEmpty {
             return "\(request.toolName) \((summary as NSString).lastPathComponent)?"

@@ -2,20 +2,25 @@ import Foundation
 import Observation
 
 /// Pomodoro state for the views (Tools page, Home card, timer ears/peek). Wraps the pure
-/// `PomodoroMachine`; schedules a single wake-up at the end of the running phase (no ticking
-/// timer — views that show the countdown redraw themselves while visible).
+/// `PomodoroTimerSet` (up to four `PomodoroMachine`s); schedules a single wake-up at the
+/// earliest end among the running timers (no ticking timer — views that show a countdown redraw
+/// themselves while visible).
 @MainActor
 @Observable
 final class PomodoroTimer {
-    private(set) var machine = PomodoroMachine()
-    /// Focus sessions completed today (persisted; resets at midnight).
+    private(set) var timers = PomodoroTimerSet()
+    /// Focus sessions completed today, by any timer (persisted; resets at midnight).
     private(set) var focusSessionsToday = 0
 
-    var isRunning: Bool { machine.isRunning }
+    /// The selected timer (the big one on the Tools page).
+    var machine: PomodoroMachine { timers.selected.machine }
     var phase: PomodoroPhase { machine.phase }
+    /// Any timer running (the closed-notch timer activity).
+    var isRunning: Bool { timers.isAnyRunning }
 
-    /// Called when a phase runs out (the module notifies the user).
-    @ObservationIgnored var onPhaseFinished: ((PomodoroPhase, _ next: PomodoroPhase) -> Void)?
+    /// Called when a phase runs out (the module notifies the user). `number` is the timer's
+    /// position, nil when there's only one timer.
+    @ObservationIgnored var onPhaseFinished: ((PomodoroPhase, _ next: PomodoroPhase, _ number: Int?) -> Void)?
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let now: () -> Date
@@ -26,6 +31,8 @@ final class PomodoroTimer {
     private enum Key {
         static let day = "pomodoroSessionsDay"
         static let count = "pomodoroSessionsCount"
+        static let timers = "pomodoroTimers"
+        /// Before several timers: the one machine.
         static let machine = "pomodoroMachine"
     }
 
@@ -35,9 +42,11 @@ final class PomodoroTimer {
     }
 
     func start() {
-        // Restore the timer as it was at quit (or when Tools was disabled), paused.
-        if let data = defaults.data(forKey: Key.machine), let saved = try? JSONDecoder().decode(PomodoroMachine.self, from: data) {
-            machine = saved
+        // Restore the timers as they were at quit (or when Tools was disabled), paused.
+        if let data = defaults.data(forKey: Key.timers), let saved = try? JSONDecoder().decode(PomodoroTimerSet.self, from: data) {
+            timers = saved
+        } else if let data = defaults.data(forKey: Key.machine), let saved = try? JSONDecoder().decode(PomodoroMachine.self, from: data) {
+            timers = PomodoroTimerSet(migrating: saved)
         }
         settleIfDue()
         focusSessionsToday = sessionsToday()
@@ -48,10 +57,10 @@ final class PomodoroTimer {
     }
 
     /// Disabling the module (or quitting) stops all work: a phase that just ran out is counted,
-    /// a running one is paused — not left ticking — and the state is kept for next time.
+    /// running ones are paused — not left ticking — and the state is kept for next time.
     func stop() {
         settleIfDue()
-        machine.pause(at: now())
+        timers.pauseAll(at: now())
         completionTask?.cancel()
         completionTask = nil
         if let dayObserver { NotificationCenter.default.removeObserver(dayObserver) }
@@ -59,56 +68,75 @@ final class PomodoroTimer {
         persist()
     }
 
-    func toggle() {
+    // MARK: One timer (the selected one unless `id` is given)
+
+    func toggle(_ id: UUID? = nil) {
         // Pausing in the instant a phase ends must not swallow the finished session.
         guard !settleIfDue() else { return }
-        machine.toggle(at: now())
-        scheduleCompletion()
-        persist()
+        change(id) { $0.toggle(at: now()) }
     }
 
-    func reset() {
+    func reset(_ id: UUID? = nil) {
         settleIfDue()
-        machine.reset()
-        scheduleCompletion()
-        persist()
+        change(id) { $0.reset() }
     }
 
     func select(_ phase: PomodoroPhase) {
         settleIfDue()
-        machine.select(phase)
-        scheduleCompletion()
-        persist()
+        change { $0.select(phase) }
     }
 
     /// Custom length in minutes (the Tools page field).
     func setDuration(minutes: Int) {
         settleIfDue()
-        machine.setDuration(TimeInterval(minutes) * 60, at: now())
-        scheduleCompletion()
-        persist()
+        change { $0.setDuration(TimeInterval(minutes) * 60, at: now()) }
     }
 
     /// −/+ buttons.
     func adjust(by delta: TimeInterval) {
         guard !settleIfDue() else { return }
-        machine.adjust(by: delta, at: now())
+        change { $0.adjust(by: delta, at: now()) }
+    }
+
+    // MARK: The set
+
+    func addTimer() {
+        timers.add()
+        persist()
+    }
+
+    func removeTimer(_ id: UUID) {
+        timers.remove(id)
+        scheduleCompletion()
+        persist()
+    }
+
+    func selectTimer(_ id: UUID) {
+        timers.select(id)
+        persist()
+    }
+
+    private func change(_ id: UUID? = nil, _ body: (inout PomodoroMachine) -> Void) {
+        timers.update(id, body)
         scheduleCompletion()
         persist()
     }
 
     private func persist() {
-        if let data = try? JSONEncoder().encode(machine) { defaults.set(data, forKey: Key.machine) }
+        if let data = try? JSONEncoder().encode(timers) { defaults.set(data, forKey: Key.timers) }
     }
 
-    /// Completes the running phase if its end has passed (the wake-up hasn't fired yet).
+    /// Completes any running phase whose end has passed (the wake-up hasn't fired yet).
     @discardableResult
     private func settleIfDue() -> Bool {
-        guard let finished = machine.completeIfDue(at: now()) else { return false }
-        completionTask?.cancel()
-        completionTask = nil
-        if finished == .focus { recordFocusSession() }
-        onPhaseFinished?(finished, machine.phase)
+        let completions = timers.completeDue(at: now())
+        guard !completions.isEmpty else { return false }
+        let several = timers.slots.count > 1
+        for completion in completions {
+            if completion.finished == .focus { recordFocusSession() }
+            onPhaseFinished?(completion.finished, completion.next, several ? completion.number : nil)
+        }
+        scheduleCompletion()
         persist()
         return true
     }
@@ -118,7 +146,7 @@ final class PomodoroTimer {
     private func scheduleCompletion() {
         completionTask?.cancel()
         completionTask = nil
-        guard let endsAt = machine.endsAt else { return }
+        guard let endsAt = timers.nextEnd else { return }
         let delay = max(0, endsAt.timeIntervalSince(now()))
         completionTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
@@ -129,7 +157,7 @@ final class PomodoroTimer {
 
     private func completeIfDue() {
         // Woke early (sleep is approximate): try again at the end.
-        if !settleIfDue(), machine.isRunning { scheduleCompletion() }
+        if !settleIfDue(), timers.isAnyRunning { scheduleCompletion() }
     }
 
     // MARK: Daily count

@@ -78,18 +78,27 @@ private struct AgentsHomePendingRow: View {
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("\(name) \(AgentText.verb(for: request)) \(request.summary)")
-            Button("Allow") { store.decide(request, .allowOnce) }
-                .buttonStyle(AgentsButtonStyle.prominent(font: Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold),
-                                                         paddingV: Theme.Size.agentsHomeButtonPaddingV,
-                                                         paddingH: Theme.Spacing.md, radius: Theme.Radius.control))
-                .fixedSize()
-                .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
-            Button("Deny") { store.decide(request, .deny) }
-                .buttonStyle(AgentsButtonStyle(fill: Theme.Colors.track, font: Theme.Fonts.small,
-                                               paddingV: Theme.Size.agentsHomeButtonPaddingV,
-                                               paddingH: Theme.Spacing.md, radius: Theme.Radius.control))
-                .fixedSize()
-                .accessibilityLabel("Deny \(AgentText.spoken(request))")
+            if request.isQuestion {
+                Button("Answer") { store.answer(request) }
+                    .buttonStyle(AgentsButtonStyle.prominent(font: Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold),
+                                                             paddingV: Theme.Size.agentsHomeButtonPaddingV,
+                                                             paddingH: Theme.Spacing.md, radius: Theme.Radius.control))
+                    .fixedSize()
+                    .accessibilityLabel(AgentText.answerTitle(for: request, in: store))
+            } else {
+                Button("Allow") { store.decide(request, .allowOnce) }
+                    .buttonStyle(AgentsButtonStyle.prominent(font: Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold),
+                                                             paddingV: Theme.Size.agentsHomeButtonPaddingV,
+                                                             paddingH: Theme.Spacing.md, radius: Theme.Radius.control))
+                    .fixedSize()
+                    .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
+                Button("Deny") { store.decide(request, .deny) }
+                    .buttonStyle(AgentsButtonStyle(fill: Theme.Colors.track, font: Theme.Fonts.small,
+                                                   paddingV: Theme.Size.agentsHomeButtonPaddingV,
+                                                   paddingH: Theme.Spacing.md, radius: Theme.Radius.control))
+                    .fixedSize()
+                    .accessibilityLabel("Deny \(AgentText.spoken(request))")
+            }
         }
         .padding(.vertical, Theme.Size.rowPaddingV)
         .padding(.horizontal, Theme.Spacing.md)

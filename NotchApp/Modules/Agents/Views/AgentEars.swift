@@ -19,7 +19,7 @@ struct AgentPermissionEarLeft: View {
         .font(Theme.Fonts.small)
         .foregroundStyle(Theme.Colors.textPrimary)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(sessionName) needs permission")
+        .accessibilityLabel("\(sessionName) \(request.isQuestion ? "has a question" : "needs permission")")
     }
 }
 
@@ -36,10 +36,17 @@ struct AgentPermissionEarRight: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .accessibilityLabel("Wants \(AgentText.spoken(request))")
-            Button("Allow") { store.decide(request, .allowOnce) }
-                .buttonStyle(AgentEarButtonStyle())
-                .fixedSize()
-                .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
+            if request.isQuestion {
+                Button("Answer") { store.answer(request) }
+                    .buttonStyle(AgentEarButtonStyle())
+                    .fixedSize()
+                    .accessibilityLabel(AgentText.answerTitle(for: request, in: store))
+            } else {
+                Button("Allow") { store.decide(request, .allowOnce) }
+                    .buttonStyle(AgentEarButtonStyle())
+                    .fixedSize()
+                    .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
+            }
         }
         .font(Theme.Fonts.small)
     }
@@ -64,7 +71,7 @@ struct AgentPermissionPeek: View {
                 .font(Theme.Fonts.small)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(peekTitle)
-                Text("\(request.toolName)  \(request.summary)")
+                Text(request.isQuestion ? request.summary : "\(request.toolName)  \(request.summary)")
                     .font(Theme.Fonts.mono(Theme.FontSize.small))
                     .foregroundStyle(Theme.Colors.accentTextMuted)
                     .truncationMode(.middle)
@@ -72,21 +79,27 @@ struct AgentPermissionPeek: View {
             }
             .lineLimit(1)
             Spacer(minLength: 0)
-            Button("Deny") { store.decide(request, .deny) }
-                .buttonStyle(PeekButtonStyle())
-                .fixedSize()
-                .accessibilityLabel("Deny \(AgentText.spoken(request))")
-            if let rule = request.ruleLabel {
-                Button("Always") { store.decide(request, .alwaysAllow) }
+            if request.isQuestion {
+                Button(AgentText.answerTitle(for: request, in: store)) { store.answer(request) }
+                    .buttonStyle(PeekButtonStyle(prominent: true))
+                    .fixedSize()
+            } else {
+                Button("Deny") { store.decide(request, .deny) }
                     .buttonStyle(PeekButtonStyle())
                     .fixedSize()
-                    .help("Always allow \(rule)")
-                    .accessibilityLabel("Always allow \(rule)")
+                    .accessibilityLabel("Deny \(AgentText.spoken(request))")
+                if let rule = request.ruleLabel {
+                    Button("Always") { store.decide(request, .alwaysAllow) }
+                        .buttonStyle(PeekButtonStyle())
+                        .fixedSize()
+                        .help("Always allow \(rule)")
+                        .accessibilityLabel("Always allow \(rule)")
+                }
+                Button("Allow") { store.decide(request, .allowOnce) }
+                    .buttonStyle(PeekButtonStyle(prominent: true))
+                    .fixedSize()
+                    .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
             }
-            Button("Allow") { store.decide(request, .allowOnce) }
-                .buttonStyle(PeekButtonStyle(prominent: true))
-                .fixedSize()
-                .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
         }
     }
 

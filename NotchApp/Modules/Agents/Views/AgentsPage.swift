@@ -212,10 +212,26 @@ private struct AgentPermissionCard: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Size.agentsSectionRadius, style: .continuous)
             .strokeBorder(Theme.Colors.accentTintBorder))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Permission request")
+        .accessibilityLabel(request.isQuestion ? "Question from Claude" : "Permission request")
     }
 
-    private var buttons: some View {
+    @ViewBuilder private var buttons: some View {
+        if request.isQuestion {
+            HStack(spacing: Theme.Size.agentsItemGap) {
+                Button(AgentText.answerTitle(for: request, in: store)) { store.answer(request) }
+                    .buttonStyle(AgentsButtonStyle.prominent())
+                    .fixedSize()
+                Text("Pick your answer there — Claude is waiting.")
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                Spacer(minLength: 0)
+            }
+        } else {
+            permissionButtons
+        }
+    }
+
+    private var permissionButtons: some View {
         HStack(spacing: Theme.Size.agentsItemGap) {
             Button("Allow once") { store.decide(request, .allowOnce) }
                 .buttonStyle(AgentsButtonStyle.prominent())

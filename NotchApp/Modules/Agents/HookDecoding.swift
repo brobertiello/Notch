@@ -40,6 +40,8 @@ enum HookDecoding {
         case "WebFetch": field("url").flatMap { URL(string: $0)?.host() ?? $0 }
         case "WebSearch": field("query")
         case "Task", "Agent": field("description")
+        case "AskUserQuestion": input?["questions"]?[0]?["question"]?.string ?? field("question")
+        case "ExitPlanMode": "Plan ready for review"
         default: nil
         }
         let text = summary ?? tool
