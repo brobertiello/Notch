@@ -40,6 +40,27 @@ struct NotchGeometry: Equatable, Sendable {
         notchMidX = screenFrame.midX
     }
 
+    private init(screenFrame: CGRect, hasHardwareNotch: Bool, notchSize: CGSize, notchMidX: CGFloat) {
+        self.screenFrame = screenFrame
+        self.hasHardwareNotch = hasHardwareNotch
+        self.notchSize = notchSize
+        self.notchMidX = notchMidX
+    }
+
+    /// The owner's alignment tweaks applied to a hardware notch (a virtual notch is left as is).
+    /// Never smaller than half the measured size.
+    func calibrated(_ calibration: NotchCalibration) -> NotchGeometry {
+        guard hasHardwareNotch else { return self }
+        let c = calibration.clamped()
+        return NotchGeometry(
+            screenFrame: screenFrame,
+            hasHardwareNotch: true,
+            notchSize: CGSize(width: max(notchSize.width + c.width, notchSize.width / 2),
+                              height: max(notchSize.height + c.height, notchSize.height / 2)),
+            notchMidX: notchMidX + c.offsetX
+        )
+    }
+
     @MainActor
     static func from(_ screen: NSScreen) -> NotchGeometry {
         NotchGeometry(

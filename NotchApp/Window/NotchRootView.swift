@@ -6,10 +6,11 @@ struct NotchRootView: View {
 
     var body: some View {
         let size = model.shapeSize
-        let shape = NotchShape(bottomRadius: NotchLayout.bottomRadius(mode: model.mode))
+        let calibration = model.settings.notchCalibration
+        let shape = NotchShape(bottomRadius: NotchLayout.bottomRadius(mode: model.mode, closedRadius: calibration.bottomRadius))
 
         ZStack(alignment: .top) {
-            shape.fill(Theme.Colors.notch)
+            shape.fill(model.settings.highlightNotch ? Theme.Colors.accent : calibration.fill)
 
             switch model.mode {
             case .closed:

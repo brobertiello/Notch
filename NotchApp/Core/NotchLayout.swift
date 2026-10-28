@@ -39,9 +39,10 @@ enum NotchLayout {
         max(Theme.Size.headerHeight, notchSize.height)
     }
 
-    static func bottomRadius(mode: NotchMode) -> CGFloat {
+    /// - Parameter closedRadius: the closed notch's radius (Settings › Notch alignment).
+    static func bottomRadius(mode: NotchMode, closedRadius: CGFloat = Theme.Radius.notchClosedBottom) -> CGFloat {
         switch mode {
-        case .closed: Theme.Radius.notchClosedBottom
+        case .closed: closedRadius
         case .peek: Theme.Radius.peekBottom
         case .dragTarget: Theme.Radius.dragTargetBottom
         case .expanded: Theme.Radius.panelBottom

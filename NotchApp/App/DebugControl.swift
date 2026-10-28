@@ -9,7 +9,8 @@ import os
 /// simulate:<0-3> (LiveActivity.Kind raw value), clear,
 /// media:<toggle|next|previous|spotify|music|upnext|play-upnext-1…3>,
 /// shelf:add:<path>, shelf:clear, dragtarget:<keep|airdrop|end>,
-/// pomodoro:<toggle|reset|short|long|focus>, todo:add:<text>.
+/// pomodoro:<toggle|reset|short|long|focus>, todo:add:<text>,
+/// notch:<highlight|nohighlight|reset|width:N|height:N|offset:N|radius:N|brightness:N>.
 @MainActor
 final class DebugControl {
     static let notificationName = Notification.Name("com.brobertiello.notch.debug")
@@ -124,6 +125,23 @@ final class DebugControl {
             default: break
             }
             Logger.app.notice("mirror: state=\(String(describing: camera.state), privacy: .public)")
+        case "notch":
+            let settings = screenManager.settings
+            let pair = argument.split(separator: ":").map(String.init)
+            let number = pair.count > 1 ? Double(pair[1]).map { CGFloat($0) } : nil
+            switch pair.first {
+            case "highlight": settings.highlightNotch = true
+            case "nohighlight": settings.highlightNotch = false
+            case "reset": settings.notchCalibration = .standard
+            case "width": number.map { settings.notchCalibration.width = $0 }
+            case "height": number.map { settings.notchCalibration.height = $0 }
+            case "offset": number.map { settings.notchCalibration.offsetX = $0 }
+            case "radius": number.map { settings.notchCalibration.bottomRadius = $0 }
+            case "brightness": number.map { settings.notchCalibration.brightness = Double($0) }
+            default: break
+            }
+            settings.notchCalibration = settings.notchCalibration.clamped()
+            Logger.app.notice("notch: \(String(describing: settings.notchCalibration), privacy: .public) rect=\(String(describing: screenManager.activeController?.panel.frame), privacy: .public)")
         case "dragtarget":
             let zone: DropZone? = argument == "keep" ? .keepOnShelf : argument == "airdrop" ? .airDrop : nil
             screenManager.activeController?.debugShowDragTarget(zone)

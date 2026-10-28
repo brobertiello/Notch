@@ -13,12 +13,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     let permissions = PermissionsStatus()
     private let navigation = SettingsNavigation()
+    private let settings: SettingsStore
     /// Gets focus back when the window closes (Notch is an accessory app with no other windows).
     private var previousApp: NSRunningApplication?
 
     init(settings: SettingsStore, registry: ModuleRegistry) {
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 520),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: true)
+        self.settings = settings
         super.init()
         window.title = "Notch Settings"
         window.isReleasedWhenClosed = false
@@ -42,6 +44,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        settings.highlightNotch = false
         if let previousApp, !previousApp.isTerminated { previousApp.activate() }
         previousApp = nil
     }

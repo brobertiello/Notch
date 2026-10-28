@@ -16,6 +16,7 @@ final class SettingsStore {
         static let tabOrder = "tabOrder"
         static let hiddenHomeCards = "hiddenHomeCards"
         static let toggleShortcut = "toggleShortcut"
+        static let notchCalibration = "notchCalibration"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -47,6 +48,13 @@ final class SettingsStore {
     var toggleShortcut: ToggleShortcut {
         didSet { defaults.set(toggleShortcut.rawValue, forKey: Key.toggleShortcut) }
     }
+    /// Lines the drawn notch up with the hardware notch (size, position, corners, fill).
+    var notchCalibration: NotchCalibration {
+        didSet { defaults.set(try? JSONEncoder().encode(notchCalibration), forKey: Key.notchCalibration) }
+    }
+    /// Fills the notch with the accent color while Notch alignment is on screen, so any part
+    /// that sticks out past the hardware notch is easy to see. Not saved.
+    var highlightNotch = false
     /// Set when the chosen shortcut couldn't be registered (another app owns it); shown in
     /// Settings › Shortcuts. The previous shortcut stays active.
     var toggleShortcutError: String?
@@ -60,6 +68,8 @@ final class SettingsStore {
         tabOrder = (defaults.stringArray(forKey: Key.tabOrder) ?? []).compactMap(ModuleID.init(rawValue:))
         hiddenHomeCards = Set((defaults.stringArray(forKey: Key.hiddenHomeCards) ?? []).compactMap(ModuleID.init(rawValue:)))
         toggleShortcut = defaults.string(forKey: Key.toggleShortcut).flatMap(ToggleShortcut.init(rawValue:)) ?? .fnSpace
+        notchCalibration = defaults.data(forKey: Key.notchCalibration)
+            .flatMap { try? JSONDecoder().decode(NotchCalibration.self, from: $0) } ?? .standard
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -84,6 +94,8 @@ final class SettingsStore {
         } catch {
             Logger.app.error("Launch at login \(on ? "register" : "unregister") failed: \(error.localizedDescription)")
         }
+        notchCalibration = defaults.data(forKey: Key.notchCalibration)
+            .flatMap { try? JSONDecoder().decode(NotchCalibration.self, from: $0) } ?? .standard
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 }

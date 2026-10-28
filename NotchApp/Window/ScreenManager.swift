@@ -7,7 +7,7 @@ import AppKit
 final class ScreenManager {
     private let registry: ModuleRegistry
     private let activityCenter: ActivityCenter
-    private let settings: SettingsStore
+    let settings: SettingsStore
     private var controllers: [CGDirectDisplayID: NotchWindowController] = [:]
     private var screenObserver: NSObjectProtocol?
     private var commandObservers: [NSObjectProtocol] = []
@@ -28,7 +28,10 @@ final class ScreenManager {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.rebuild() }
         }
-        settingsLoop = ObservationLoop(read: { [weak self] in _ = self?.settings.showOnExternalDisplays }) { [weak self] in
+        settingsLoop = ObservationLoop(read: { [weak self] in
+            _ = self?.settings.showOnExternalDisplays
+            _ = self?.settings.notchCalibration
+        }) { [weak self] in
             self?.rebuild()
         }
         fullScreen.onChange = { [weak self] _ in self?.applyFullScreenHiding() }
@@ -99,7 +102,7 @@ final class ScreenManager {
         var seen: Set<CGDirectDisplayID> = []
         for screen in NSScreen.screens {
             guard let id = screen.displayID else { continue }
-            let geometry = NotchGeometry.from(screen)
+            let geometry = NotchGeometry.from(screen).calibrated(settings.notchCalibration)
             guard geometry.hasHardwareNotch || settings.showOnExternalDisplays else { continue }
             seen.insert(id)
             if let existing = controllers[id] {

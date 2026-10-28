@@ -507,3 +507,15 @@ is answered at once with no decision (Claude shows its own picker, nothing is he
 peek, Agents page and Home card show the question text with "Answer in <terminal>", which brings
 the host forward. The question clears when that session's next tool starts (or the turn ends).
 Owner check: the next time Claude asks a question, the notch should show it with "Answer".
+
+## Notch alignment and fill (2026-10-28)
+- The closed notch is measured from the safe area (menu-bar height) and the auxiliary areas,
+  which can differ from the physical cut-out by a point or two. Settings › General › Notch
+  alignment adds owner offsets (width, height, horizontal position, closed corner radius) on top
+  of the measurement, in half-point (one-pixel) steps. They apply to hardware notches only; the
+  virtual notch on external displays is unchanged.
+- A "Highlight" switch (not saved, turned off when Settings closes) fills the shape with the accent
+  color, so anything sticking out past the camera housing is obvious.
+- Fill brightness (0–20 % grey) is the one user-chosen color outside `tokens.json`; at 0 it uses the
+  `notch` token. The fill is already #000000, so a lit display can't be made darker than the bezel.
+  The setting can only lift it toward grey, e.g. to match a bezel catching the light.

@@ -13,6 +13,7 @@ struct GeneralSettingsPane: View {
             } header: {
                 Text("Behavior")
             }
+            NotchAlignmentSection(settings: settings)
             Section("Startup") {
                 Toggle("Launch at login", isOn: Binding(get: { settings.launchAtLogin },
                                                          set: { settings.setLaunchAtLogin($0) }))
