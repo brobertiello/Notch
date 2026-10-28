@@ -1,0 +1,282 @@
+import AppKit
+import SwiftUI
+
+// Pieces shared by the Agents page, Home card, ears and peeks.
+
+extension AgentStatus {
+    /// SPEC §2.2: amber needs you, blue working, green done, grey ring idle (failed = red).
+    var dotColor: Color {
+        switch self {
+        case .needsYou: Theme.Colors.statusNeedsYou
+        case .working: Theme.Colors.statusWorking
+        case .done: Theme.Colors.statusDone
+        case .idle: Theme.Colors.statusIdle
+        case .failed: Theme.Colors.statusFailed
+        }
+    }
+
+    /// For VoiceOver (the dots themselves are hidden).
+    var spokenName: String {
+        switch self {
+        case .needsYou: "Needs you"
+        case .working: "Working"
+        case .done: "Done"
+        case .idle: "Idle"
+        case .failed: "Failed"
+        }
+    }
+}
+
+/// 8 pt session status dot; idle is a grey ring.
+struct AgentStatusDot: View {
+    let status: AgentStatus
+
+    var body: some View {
+        Circle()
+            .fill(status.dotColor)
+            .overlay {
+                if status == .idle {
+                    Circle().strokeBorder(Theme.Colors.statusIdleRing, lineWidth: Theme.Size.agentsIdleRingWidth)
+                }
+            }
+            .frame(width: Theme.Size.statusDot, height: Theme.Size.statusDot)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Amber "needs you" dot with a ring that pulses (Core Animation, so the motion runs in the
+/// render server; static under Reduce Motion or while off screen). Lays out as the 8 pt dot —
+/// the ring draws outside its bounds, like the prototype's box-shadow.
+struct AgentPulsingDot: NSViewRepresentable {
+    func makeNSView(context: Context) -> AgentPulsingDotNSView {
+        AgentPulsingDotNSView()
+    }
+
+    func updateNSView(_ view: AgentPulsingDotNSView, context: Context) {
+        view.update(dot: NSColor(Theme.Colors.statusNeedsYou).cgColor, halo: NSColor(Theme.Colors.agentsDotHalo).cgColor)
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: AgentPulsingDotNSView, context: Context) -> CGSize? {
+        CGSize(width: Theme.Size.statusDot, height: Theme.Size.statusDot)
+    }
+}
+
+final class AgentPulsingDotNSView: NSView {
+    private static let animationKey = "pulse"
+    private let halo = CALayer()
+    private let dot = CALayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        clipsToBounds = false
+        layer?.masksToBounds = false
+        layer?.addSublayer(halo)
+        layer?.addSublayer(dot)
+        setAccessibilityElement(false)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func update(dot dotColor: CGColor, halo haloColor: CGColor) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dot.backgroundColor = dotColor
+        halo.backgroundColor = haloColor
+        CATransaction.commit()
+    }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        dot.frame = bounds
+        dot.cornerRadius = bounds.width / 2
+        let ring = bounds.insetBy(dx: -Theme.Size.agentsDotHalo, dy: -Theme.Size.agentsDotHalo)
+        halo.frame = ring
+        halo.cornerRadius = ring.width / 2
+        CATransaction.commit()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        applyAnimation()
+    }
+
+    private func applyAnimation() {
+        let animate = window != nil && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        guard animate else {
+            halo.removeAnimation(forKey: Self.animationKey)
+            return
+        }
+        guard halo.animation(forKey: Self.animationKey) == nil else { return }
+
+        let scale = CABasicAnimation(keyPath: "transform.scale")
+        scale.fromValue = 1
+        scale.toValue = Theme.Size.agentsPulseScale
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1
+        fade.toValue = 0
+        let group = CAAnimationGroup()
+        group.animations = [scale, fade]
+        group.duration = Theme.Motion.agentPulse
+        group.autoreverses = true
+        group.repeatCount = .infinity
+        group.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        group.isRemovedOnCompletion = false
+        halo.add(group, forKey: Self.animationKey)
+    }
+}
+
+/// Rounded-rect action button (permission card, Home card, "Jump to terminal").
+struct AgentsButtonStyle: ButtonStyle {
+    var fill = Theme.Colors.chip
+    var foreground = Theme.Colors.textPrimary
+    var font = Theme.Fonts.body
+    var paddingV = Theme.Size.agentsButtonPaddingV
+    var paddingH = Theme.Size.agentsButtonPaddingH
+    var radius = Theme.Radius.row
+
+    /// Accent fill, black semibold text (Allow).
+    static func prominent(font: Font = Theme.Fonts.ui(Theme.FontSize.body, weight: .semibold),
+                          paddingV: CGFloat = Theme.Size.agentsButtonPaddingV,
+                          paddingH: CGFloat = Theme.Size.agentsButtonPaddingH,
+                          radius: CGFloat = Theme.Radius.row) -> AgentsButtonStyle {
+        AgentsButtonStyle(fill: Theme.Colors.accent, foreground: Theme.Colors.textOnAccent, font: font,
+                          paddingV: paddingV, paddingH: paddingH, radius: radius)
+    }
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(font)
+            .foregroundStyle(foreground)
+            .lineLimit(1)
+            .padding(.vertical, paddingV)
+            .padding(.horizontal, paddingH)
+            .frame(minHeight: Theme.Size.minTouchTarget)
+            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+    }
+}
+
+/// Small accent "Allow" in the closed-notch right ear.
+struct AgentEarButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold))
+            .foregroundStyle(Theme.Colors.textOnAccent)
+            .lineLimit(1)
+            .padding(.vertical, Theme.Size.agentsEarButtonPaddingV)
+            .padding(.horizontal, Theme.Size.agentsEarButtonPaddingH)
+            .background(RoundedRectangle(cornerRadius: Theme.Size.agentsEarButtonRadius, style: .continuous)
+                .fill(Theme.Colors.accent))
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .contentShape(RoundedRectangle(cornerRadius: Theme.Size.agentsEarButtonRadius, style: .continuous))
+    }
+}
+
+/// Strings shared by the Agents views.
+@MainActor
+enum AgentText {
+    /// Tools whose summary is a file path.
+    private static let fileTools: Set<String> = ["Edit", "MultiEdit", "Write", "Read", "NotebookEdit"]
+
+    /// "4m", "1h", "2d" ("now" under a minute).
+    static func age(since date: Date, now: Date) -> String {
+        let seconds = max(0, now.timeIntervalSince(date))
+        switch seconds {
+        case ..<60: return "now"
+        case ..<3600: return "\(Int(seconds / 60))m"
+        case ..<86_400: return "\(Int(seconds / 3600))h"
+        default: return "\(Int(seconds / 86_400))d"
+        }
+    }
+
+    /// "4 minutes", "1 hour" for VoiceOver.
+    static func spokenAge(since date: Date, now: Date) -> String {
+        let seconds = max(0, now.timeIntervalSince(date))
+        guard seconds >= 60 else { return "less than a minute" }
+        let formatter = DateComponentsFormatter()
+        formatter.allowedUnits = [.day, .hour, .minute]
+        formatter.maximumUnitCount = 1
+        formatter.unitsStyle = .full
+        return formatter.string(from: seconds) ?? age(since: date, now: now)
+    }
+
+    /// "~/code/api-server".
+    static func shortPath(_ path: String) -> String {
+        (path as NSString).abbreviatingWithTildeInPath
+    }
+
+    /// The session's name (project folder), or the request's folder if the session is unknown.
+    static func sessionName(for request: PendingPermission, in store: AgentStore) -> String {
+        if let session = store.sessions.first(where: { $0.id == request.sessionID }) { return session.name }
+        let folder = (request.cwd as NSString).lastPathComponent
+        return folder.isEmpty ? request.cwd : folder
+    }
+
+    static func hostName(for request: PendingPermission, in store: AgentStore) -> String? {
+        store.sessions.first { $0.id == request.sessionID }?.host?.name
+    }
+
+    /// Permission card title: "Run a shell command", "Edit a file", …
+    static func title(for request: PendingPermission) -> String {
+        switch request.toolName {
+        case "Bash": "Run a shell command"
+        case "Edit", "MultiEdit", "NotebookEdit": "Edit a file"
+        case "Write": "Write a file"
+        case "Read": "Read a file"
+        case "WebFetch": "Fetch a web page"
+        case "WebSearch": "Search the web"
+        default: "Use \(request.toolName)"
+        }
+    }
+
+    /// Home row: "wants to run", "wants to edit", …
+    static func verb(for request: PendingPermission) -> String {
+        switch request.toolName {
+        case "Bash": "wants to run"
+        case "Edit", "MultiEdit", "NotebookEdit", "Write": "wants to edit"
+        case "Read": "wants to read"
+        case "WebFetch": "wants to fetch"
+        case "WebSearch": "wants to search"
+        default: "wants to use \(request.toolName)"
+        }
+    }
+
+    /// Right ear: "npm test?", "Edit App.swift?".
+    static func shortAction(for request: PendingPermission) -> String {
+        let summary = request.summary.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+        if request.toolName == "Bash", !summary.isEmpty { return "\(summary)?" }
+        if fileTools.contains(request.toolName), !summary.isEmpty {
+            return "\(request.toolName) \((summary as NSString).lastPathComponent)?"
+        }
+        return summary.isEmpty ? "\(request.toolName)?" : "\(request.toolName) \(summary)?"
+    }
+
+    /// "Allowed npm test" style VoiceOver phrase for the request ("Bash: npm test").
+    static func spoken(_ request: PendingPermission) -> String {
+        request.summary.isEmpty ? request.toolName : "\(request.toolName): \(request.summary)"
+    }
+
+    /// "61%" or "—".
+    static func percent(_ value: Double?) -> String {
+        guard let value else { return "—" }
+        return "\(Int(value.rounded()))%"
+    }
+
+    /// "$1.24" or "—".
+    static func cost(_ value: Double?) -> String {
+        guard let value else { return "—" }
+        return String(format: "$%.2f", value)
+    }
+
+    /// The account's 5-hour limit use, from the most recently active session that reports it.
+    static func fiveHourPercent(_ store: AgentStore) -> Double? {
+        store.sessions.lazy.compactMap(\.usage.fiveHourUsedPercent).first
+    }
+}

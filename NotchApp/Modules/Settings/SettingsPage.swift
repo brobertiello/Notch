@@ -27,6 +27,9 @@ struct SettingsPage: View {
                         SettingRow(title: "Show on external displays", isOn: $settings.showOnExternalDisplays)
                         SettingRow(title: "Launch at login",
                                    isOn: Binding(get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
+                        if let agents = registry.module(.agents) as? AgentsModule, registry.isEnabled(.agents) {
+                            AgentHooksSettings(module: agents)
+                        }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)

@@ -28,6 +28,8 @@ enum Theme {
             "status.working": 0x5AA9FF,
             "status.done": 0x34C759,
             "status.idle": 0x3A3A40,
+            "status.idleRing": 0x6B6B72,
+            "status.failed": 0xFF5F57,
             "pomodoro": 0xFF7A45,
             "pomodoroText": 0xFF9A6E,
             "airdrop.border": 0x5AA9FF,
@@ -55,6 +57,13 @@ enum Theme {
             "todo.checkboxBorder": 0x5A5A62,
             "clipboard.text": 0xD7D7DC,
             "clipboard.copiedBg": 0x16241A,
+            "agents.rowBg": 0x121214,
+            "agents.rowIdleBg": 0x0B0B0C,
+            "agents.rowNeedsYouBorder": 0x5A4318,
+            "agents.selectedBorder": 0x3A3A40,
+            "agents.commandBg": 0x0A0A0B,
+            "agents.commandText": 0xE6E6EA,
+            "agents.dotHalo": 0x3A2B10,
         ]
 
         private static func token(_ path: String) -> Color {
@@ -84,6 +93,9 @@ enum Theme {
         static let statusWorking = token("status.working")
         static let statusDone = token("status.done")
         static let statusIdle = token("status.idle")
+        /// Outline of the idle session dot (SPEC: "grey ring = idle").
+        static let statusIdleRing = token("status.idleRing")
+        static let statusFailed = token("status.failed")
         static let pomodoro = token("pomodoro")
         static let pomodoroText = token("pomodoroText")
         static let airdropBorder = token("airdrop.border")
@@ -116,6 +128,15 @@ enum Theme {
         /// Clipboard history row text; `copiedBg` tints the row that was just copied.
         static let clipboardText = token("clipboard.text")
         static let clipboardCopiedBg = token("clipboard.copiedBg")
+        /// Agents page session rows (idle rows sit darker), the selected/needs-you row outline,
+        /// the permission card's command block, and the ring around the pulsing ear dot.
+        static let agentsRowBg = token("agents.rowBg")
+        static let agentsRowIdleBg = token("agents.rowIdleBg")
+        static let agentsRowNeedsYouBorder = token("agents.rowNeedsYouBorder")
+        static let agentsSelectedBorder = token("agents.selectedBorder")
+        static let agentsCommandBg = token("agents.commandBg")
+        static let agentsCommandText = token("agents.commandText")
+        static let agentsDotHalo = token("agents.dotHalo")
     }
 
     enum FontSize {
@@ -285,6 +306,34 @@ enum Theme {
         static let clipboardItemGap: CGFloat = 8
         static let clipboardThumbnail: CGFloat = 16
         static let clipboardThumbnailRadius: CGFloat = 4
+
+        static let agentsSessionListWidth: CGFloat = 230
+        /// Dot ↔ name, ear items, card buttons.
+        static let agentsItemGap: CGFloat = 8
+        static let agentsSectionRadius: CGFloat = 16
+        static let agentsCardPadding: CGFloat = 18
+        /// Letter spacing of the "PERMISSION REQUEST" caption.
+        static let agentsCaptionTracking: CGFloat = 0.4
+        static let agentsButtonPaddingV: CGFloat = 8
+        static let agentsButtonPaddingH: CGFloat = 14
+        /// Space above the permission card's buttons.
+        static let agentsButtonsGap: CGFloat = 14
+        static let agentsIdleRingWidth: CGFloat = 1.5
+        static let agentsActivityTimeWidth: CGFloat = 38
+        static let agentsActivityGap: CGFloat = 7
+        static let agentsDetailsGap: CGFloat = 18
+        static let agentsGaugesWidth: CGFloat = 160
+        static let agentsGaugeHeight: CGFloat = 4
+        static let agentsHomeNameWidth: CGFloat = 90
+        static let agentsHomeRowPaddingV: CGFloat = 7
+        static let agentsHomeButtonPaddingV: CGFloat = 5
+        static let agentsEarButtonPaddingV: CGFloat = 2
+        static let agentsEarButtonPaddingH: CGFloat = 8
+        static let agentsEarButtonRadius: CGFloat = 6
+        static let agentsEarCheck: CGFloat = 14
+        /// Width of the ring around the pulsing "needs you" dot, and how far it grows per pulse.
+        static let agentsDotHalo: CGFloat = 3
+        static let agentsPulseScale: CGFloat = 1.5
     }
 
     enum Motion {
@@ -297,6 +346,8 @@ enum Theme {
         static let collapseDelayHover: TimeInterval = 300.0 / 1000
         static let peekDelay: TimeInterval = 120.0 / 1000
         static let agentDoneDisplay: TimeInterval = 4000.0 / 1000
+        /// Half-cycle of the pulsing "needs you" dot.
+        static let agentPulse: TimeInterval = 900.0 / 1000
         static let copiedFlash: TimeInterval = 1500.0 / 1000
         static let switchDuration: TimeInterval = 200.0 / 1000
         static var switchAnimation: Animation { .easeInOut(duration: switchDuration) }

@@ -334,3 +334,55 @@ resigning key hands the keyboard back. No view needs focus code.
 **Pending owner verification:** typing a to-do and then typing in the front app (focus returns);
 ⌥-click paste (needs Accessibility — set up stable signing first); clicking the notch to close;
 Fn+V; a password-manager copy not appearing.
+
+## 2026-10-27 — M7 Agents: Claude Code hooks
+
+**Command-hook bridge instead of HTTP hooks.** Claude Code supports `type: "http"` hooks, but their
+URL is fixed in settings.json, while Notch listens on a random localhost port each launch (as
+ARCHITECTURE planned). So settings.json runs `notch-hook <Event>` — a /bin/sh script Notch writes to
+`~/Library/Application Support/Notch/agents/` at every launch — which reads the current `port` and
+`token` (0600) from that folder and POSTs stdin to `127.0.0.1:<port>/hook` with `/usr/bin/curl`.
+It also passes `$PPID` and `TERM_PROGRAM`, which HTTP hooks can't: Notch walks up from Claude's
+process to find the hosting app (Terminal, iTerm, VS Code, Cursor, Claude…) for "Jump to terminal",
+and prunes sessions whose Claude process died without SessionEnd. The bridge **always exits 0**:
+for command hooks exit code 2 blocks the tool, and curl can exit 2. If Notch isn't running there's
+no port file / the connection is refused, and Claude behaves as if the hook weren't there.
+
+**Listener security:** NWListener bound to 127.0.0.1 only; requires `Authorization: Bearer
+<token>` (32 random bytes, persisted 0600); rejects requests with an `Origin` header (blocks web
+pages posting to localhost); bodies capped at 1 MB; POST /hook only.
+
+**Events:** SessionStart, SessionEnd, UserPromptSubmit, PreToolUse, PermissionRequest, Notification,
+Stop, StopFailure (PostToolUse and subagent events skipped to keep per-tool overhead to one hook).
+Status: PreToolUse → working "Running npm test" / "Edit · Sources/App.swift"; PermissionRequest and
+Notification(permission_prompt) → needs you; idle_prompt → idle; Stop → done "Done · N files"
+(edited/written files since the prompt); StopFailure → failed.
+
+**Permission requests** are held open up to `AgentStore.permissionHold` (60 s; hook timeout 90 s,
+bridge 80 s) while the needs-you ears/peek/page offer Allow once / Always allow <rule> / Deny.
+"Always allow" returns Claude's own `permission_suggestions` (addRules) as `updatedPermissions`, so
+Claude Code writes the rule itself. No decision → empty reply → Claude's normal prompt (to verify
+live: whether the terminal prompt is shown while the hook holds the request; tune the hold time).
+Any later event from the session (or the bridge giving up) drops a held request.
+
+**Status line (owner opted in):** `notch-hook statusline` forwards Claude's status-line JSON and
+prints Notch's reply ("Opus · 8% context · 5h 24%") for the context %, 5-hour limit % and cost
+gauges; blank when Notch isn't running.
+
+**Installer:** shows the exact added lines in Settings › Behavior › Claude Code hooks, backs up
+`~/.claude/settings.json` to `settings.json.notch-backup-<time>`, and inserts the keys before the
+closing brace when the file has no `hooks`/`statusLine` (else a JSON merge); "Remove" deletes only
+Notch's entries. Verified end-to-end with simulated payloads through the real bridge.
+
+**Installed (owner-approved, hooks + status line), 2026-10-27:** the merged file was byte-identical to
+the diff shown; backup `~/.claude/settings.json.notch-backup-20261027-213110`. Verified live: the
+Claude Code session building Notch appeared on the Agents page (working, current command, host
+"Claude"). The desktop app doesn't run status-line commands, so the gauges only fill for CLI
+sessions. Test-driven fixes before installing: trailing-comma settings, backup-name collisions,
+validate-before-backup, symlinked settings.json, adding the status line after hooks, an
+already-installed check defeated by JSON's escaped slashes (would have double-installed), and a
+held request being dropped by a parallel tool's PreToolUse.
+
+**Pending owner verification:** approve a real permission prompt from the closed notch in a
+terminal session (and whether the terminal shows its own prompt while Notch holds it — tune
+`permissionHold`); two sessions at once; Jump to terminal; Always allow writing the rule.

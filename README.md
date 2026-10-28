@@ -52,4 +52,5 @@ Signing: ad-hoc by default. Before M6, set up a stable certificate — see
 - [x] M4 — Shelf, AirDrop, drag target (real Finder/Mail/AirDrop drags pending owner check — see docs/DECISIONS.md)
 - [x] M5 — Home: Today card (date, Open-Meteo weather, next calendar event) and the spec grid
 - [x] M6 — Tools: Pomodoro (ears, notifications), To-do, Clipboard history (Fn+V); focus-on-demand typing (owner checks pending — see docs/DECISIONS.md)
-- [ ] M7 — Agents … M9 — Polish (see `docs/BUILD_PLAN.md`)
+- [x] M7 — Agents: Claude Code hooks via the notch-hook bridge, permission approvals from the notch, status-line gauges (installed; real approval flow pending owner check)
+- [ ] M8 — Mirror & Web, M9 — Polish (see `docs/BUILD_PLAN.md`)

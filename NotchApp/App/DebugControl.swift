@@ -86,6 +86,25 @@ final class DebugControl {
                     Logger.app.notice("focus probe: ended — panel key=\(panel.isKeyWindow), NSApp.keyWindow=\(NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "nil"), front app=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
                 }
             }
+        case "agents":
+            guard let agents = registry.module(.agents) as? AgentsModule else { break }
+            if argument == "install" || argument == "remove" {
+                do {
+                    let backup = argument == "install" ? try agents.installHooks(includeStatusLine: true) : try agents.removeHooks()
+                    Logger.app.notice("agents \(argument, privacy: .public): ok, backup=\(backup?.path ?? "none", privacy: .public)")
+                } catch {
+                    Logger.app.error("agents \(argument, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                }
+                break
+            }
+            let store = agents.store
+            guard let first = store.pending.first else { break }
+            switch argument {
+            case "allow": store.decide(first, .allowOnce)
+            case "always": store.decide(first, .alwaysAllow)
+            case "deny": store.decide(first, .deny)
+            default: break
+            }
         case "dragtarget":
             let zone: DropZone? = argument == "keep" ? .keepOnShelf : argument == "airdrop" ? .airDrop : nil
             screenManager.activeController?.debugShowDragTarget(zone)

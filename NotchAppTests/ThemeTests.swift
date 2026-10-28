@@ -86,6 +86,8 @@ struct ThemeTests {
             "status.working": Theme.Colors.statusWorking,
             "status.done": Theme.Colors.statusDone,
             "status.idle": Theme.Colors.statusIdle,
+            "status.idleRing": Theme.Colors.statusIdleRing,
+            "status.failed": Theme.Colors.statusFailed,
             "pomodoro": Theme.Colors.pomodoro,
             "pomodoroText": Theme.Colors.pomodoroText,
             "airdrop.border": Theme.Colors.airdropBorder,
@@ -113,6 +115,13 @@ struct ThemeTests {
             "todo.checkboxBorder": Theme.Colors.todoCheckboxBorder,
             "clipboard.text": Theme.Colors.clipboardText,
             "clipboard.copiedBg": Theme.Colors.clipboardCopiedBg,
+            "agents.rowBg": Theme.Colors.agentsRowBg,
+            "agents.rowIdleBg": Theme.Colors.agentsRowIdleBg,
+            "agents.rowNeedsYouBorder": Theme.Colors.agentsRowNeedsYouBorder,
+            "agents.selectedBorder": Theme.Colors.agentsSelectedBorder,
+            "agents.commandBg": Theme.Colors.agentsCommandBg,
+            "agents.commandText": Theme.Colors.agentsCommandText,
+            "agents.dotHalo": Theme.Colors.agentsDotHalo,
         ]
         #expect(Set(constants.keys) == Set(Theme.Colors.hex.keys))
         for (path, color) in constants {
@@ -249,6 +258,29 @@ struct ThemeTests {
         "size.clipboard.itemGap": Theme.Size.clipboardItemGap,
         "size.clipboard.thumbnail": Theme.Size.clipboardThumbnail,
         "size.clipboard.thumbnailRadius": Theme.Size.clipboardThumbnailRadius,
+        "size.agents.sessionListWidth": Theme.Size.agentsSessionListWidth,
+        "size.agents.itemGap": Theme.Size.agentsItemGap,
+        "size.agents.sectionRadius": Theme.Size.agentsSectionRadius,
+        "size.agents.cardPadding": Theme.Size.agentsCardPadding,
+        "size.agents.captionTracking": Theme.Size.agentsCaptionTracking,
+        "size.agents.buttonPaddingV": Theme.Size.agentsButtonPaddingV,
+        "size.agents.buttonPaddingH": Theme.Size.agentsButtonPaddingH,
+        "size.agents.buttonsGap": Theme.Size.agentsButtonsGap,
+        "size.agents.idleRingWidth": Theme.Size.agentsIdleRingWidth,
+        "size.agents.activityTimeWidth": Theme.Size.agentsActivityTimeWidth,
+        "size.agents.activityGap": Theme.Size.agentsActivityGap,
+        "size.agents.detailsGap": Theme.Size.agentsDetailsGap,
+        "size.agents.gaugesWidth": Theme.Size.agentsGaugesWidth,
+        "size.agents.gaugeHeight": Theme.Size.agentsGaugeHeight,
+        "size.agents.homeNameWidth": Theme.Size.agentsHomeNameWidth,
+        "size.agents.homeRowPaddingV": Theme.Size.agentsHomeRowPaddingV,
+        "size.agents.homeButtonPaddingV": Theme.Size.agentsHomeButtonPaddingV,
+        "size.agents.earButtonPaddingV": Theme.Size.agentsEarButtonPaddingV,
+        "size.agents.earButtonPaddingH": Theme.Size.agentsEarButtonPaddingH,
+        "size.agents.earButtonRadius": Theme.Size.agentsEarButtonRadius,
+        "size.agents.earCheck": Theme.Size.agentsEarCheck,
+        "size.agents.dotHalo": Theme.Size.agentsDotHalo,
+        "size.agents.pulseScale": Theme.Size.agentsPulseScale,
     ]
 
     @Test func numericTokensMatchTheme() throws {
@@ -285,6 +317,7 @@ struct ThemeTests {
         let dampingFraction = try #require(expand["dampingFraction"] as? Double)
         let collapseDelayHover = try ms("collapseDelayHoverMs")
         let agentDoneDisplay = try ms("agentDoneDisplayMs")
+        let agentPulse = try ms("agentPulseMs")
         let copiedFlash = try ms("copiedFlashMs")
         let peekDelay = try ms("peekDelayMs")
         let waveform = try #require(motion["waveformBarMs"] as? [String: Any])
@@ -296,6 +329,7 @@ struct ThemeTests {
         #expect(close(Theme.Motion.collapseDelayHover, collapseDelayHover))
         #expect(close(Theme.Motion.peekDelay, peekDelay))
         #expect(close(Theme.Motion.agentDoneDisplay, agentDoneDisplay))
+        #expect(close(Theme.Motion.agentPulse, agentPulse))
         #expect(close(Theme.Motion.copiedFlash, copiedFlash))
         #expect(close(Theme.Motion.waveformBarMin, waveformMin))
         #expect(close(Theme.Motion.waveformBarMax, waveformMax))

@@ -1,0 +1,231 @@
+import Foundation
+import Observation
+
+/// Claude Code sessions and held permission requests, fed by `HookServer`. Views read it.
+@MainActor
+@Observable
+final class AgentStore {
+    /// Most recently active first.
+    private(set) var sessions: [AgentSession] = []
+    /// Oldest first (answered in arrival order).
+    private(set) var pending: [PendingPermission] = []
+    /// "Allowed npm test once" etc., shown when nothing is pending.
+    private(set) var lastDecision: String?
+    var selectedSessionID: String?
+
+    /// Hook installation state for the Agents page / Settings.
+    var hooksInstalled = false
+
+    var needsAttention: Bool { !pending.isEmpty }
+
+    /// A session finished a turn: (session, "Done · 3 files"). The module shows the done ears.
+    @ObservationIgnored var onDone: ((AgentSession, String) -> Void)?
+
+    /// How long a permission request is held for a decision from the notch before it's handed
+    /// back to Claude's own prompt (the bridge waits a little longer, Claude's hook timeout longer
+    /// still). Tunable after testing how Claude behaves while a hook holds the request.
+    nonisolated static let permissionHold: TimeInterval = 60
+    static let maxRecent = 20
+
+    @ObservationIgnored private var responders: [UUID: HookResponder] = [:]
+    @ObservationIgnored private var holdTasks: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored private let now: () -> Date
+
+    init(now: @escaping () -> Date = Date.init) {
+        self.now = now
+    }
+
+    func session(_ id: String) -> AgentSession? { sessions.first { $0.id == id } }
+
+    // MARK: Hook traffic
+
+    /// Routes one bridge request. Everything except PermissionRequest is answered at once with an
+    /// empty body (no decision — Claude carries on); the status line gets its text back.
+    func handle(_ request: HTTPRequest, responder: HookResponder) {
+        if request.query["event"] == "statusline" {
+            guard let (id, cwd, usage) = HookDecoding.usage(from: request.body) else { return responder.respond() }
+            if let index = sessions.firstIndex(where: { $0.id == id }) {
+                sessions[index].usage = usage
+            } else if let cwd {
+                upsert(AgentSession(id: id, cwd: cwd, status: .idle, statusText: "Idle", host: nil, startedAt: now(),
+                                    lastEventAt: now(), recent: [], usage: usage))
+            }
+            return responder.respond(body: Data(HookDecoding.statusLine(usage).utf8))
+        }
+        guard var event = HookDecoding.event(from: request, now: now()) else { return responder.respond() }
+        // Resolve Claude's own process while the hook's shell is still alive.
+        event.claudePID = AgentHosts.claudeProcess(from: event.claudePID)
+        let host = sessions.first { $0.id == event.sessionID }?.host
+            ?? AgentHosts.host(forProcess: event.claudePID, termProgram: event.termProgram)
+        apply(event, host: host)
+        guard event.name == .permissionRequest, let request = pending.last, request.sessionID == event.sessionID else {
+            return responder.respond()
+        }
+        hold(request, responder: responder)
+    }
+
+    /// Applies an event to the session list (and queues a permission request).
+    func apply(_ event: HookEvent, host: AgentHost?) {
+        pruneDeadSessions()
+        let previous = session(event.sessionID)
+        guard let updated = Self.reduce(previous, event, host: host) else {
+            sessions.removeAll { $0.id == event.sessionID }
+            dropPending(forSession: event.sessionID)
+            return
+        }
+        upsert(updated)
+
+        switch event.name {
+        case .permissionRequest:
+            let suggestions = event.permissionSuggestions ?? []
+            pending.append(PendingPermission(
+                id: UUID(), sessionID: event.sessionID, toolName: event.toolName ?? "Tool",
+                summary: event.toolSummary ?? event.toolName ?? "", cwd: event.cwd,
+                suggestions: suggestions, ruleLabel: HookDecoding.ruleLabel(from: suggestions), receivedAt: event.receivedAt))
+        case .userPromptSubmit, .stop, .stopFailure:
+            // The turn moved on: a still-held request was answered elsewhere. (Not PreToolUse:
+            // with parallel tool calls another tool's PreToolUse can arrive while one is held; an
+            // answer in the terminal closes the bridge's connection, which drops it anyway.)
+            dropPending(forSession: event.sessionID)
+            if event.name == .stop { onDone?(updated, Self.doneSummary(previous ?? updated)) }
+        default:
+            break
+        }
+    }
+
+    /// Pure: the session after `event` (nil = the session ended).
+    static func reduce(_ session: AgentSession?, _ event: HookEvent, host: AgentHost?) -> AgentSession? {
+        if event.name == .sessionEnd { return nil }
+        var s = session ?? AgentSession(id: event.sessionID, cwd: event.cwd, status: .idle, statusText: "Started", host: host,
+                                         startedAt: event.receivedAt, lastEventAt: event.receivedAt, recent: [], usage: AgentUsage())
+        if !event.cwd.isEmpty { s.cwd = event.cwd }
+        if s.host == nil { s.host = host }
+        if let pid = event.claudePID { s.processID = pid }
+        s.lastEventAt = event.receivedAt
+
+        var activity: String?
+        switch event.name {
+        case .sessionStart:
+            s.status = .idle
+            s.statusText = "Started"
+            activity = "Session started"
+        case .userPromptSubmit:
+            s.status = .working
+            s.statusText = "Thinking…"
+            s.filesTouched = []
+            activity = "Prompt submitted"
+        case .preToolUse:
+            let tool = event.toolName ?? "Tool"
+            let summary = event.toolSummary ?? tool
+            s.status = .working
+            s.statusText = tool == "Bash" ? "Running \(summary)" : "\(tool) · \(summary)"
+            if ["Edit", "MultiEdit", "Write", "NotebookEdit"].contains(tool), let file = event.toolSummary { s.filesTouched.insert(file) }
+            activity = s.statusText
+        case .permissionRequest:
+            s.status = .needsYou
+            s.statusText = "Waiting for permission"
+            activity = "Asked to use \(event.toolName ?? "a tool"): \(event.toolSummary ?? "")"
+        case .notification:
+            switch event.notificationType {
+            case "permission_prompt":
+                s.status = .needsYou
+                s.statusText = "Waiting for permission"
+            case "idle_prompt":
+                s.status = .idle
+                s.statusText = "Waiting for input"
+            default:
+                break
+            }
+            activity = event.message
+        case .stop:
+            s.status = .done
+            s.statusText = doneSummary(s)
+            activity = "Finished"
+        case .stopFailure:
+            s.status = .failed
+            s.statusText = "Error" + (event.message.map { ": \($0)" } ?? "")
+            activity = s.statusText
+        case .sessionEnd:
+            break
+        }
+        if let activity, !activity.isEmpty {
+            s.recent.insert(AgentActivity(id: UUID(), time: event.receivedAt, text: activity), at: 0)
+            if s.recent.count > maxRecent { s.recent.removeLast(s.recent.count - maxRecent) }
+        }
+        return s
+    }
+
+    static func doneSummary(_ session: AgentSession) -> String {
+        let count = session.filesTouched.count
+        return count == 0 ? "Done" : "Done · \(count) \(count == 1 ? "file" : "files")"
+    }
+
+    // MARK: Decisions
+
+    func decide(_ request: PendingPermission, _ decision: PermissionDecision) {
+        guard let responder = responders.removeValue(forKey: request.id), responder.isOpen else {
+            dropPending(id: request.id)
+            return
+        }
+        responder.respond(body: HookDecoding.permissionResponse(decision, suggestions: request.suggestions))
+        holdTasks.removeValue(forKey: request.id)?.cancel()
+        pending.removeAll { $0.id == request.id }
+        lastDecision = switch decision {
+        case .allowOnce: "Allowed \(request.summary) once"
+        case .alwaysAllow: "Always allowed \(request.ruleLabel ?? request.toolName)"
+        case .deny: "Denied \(request.summary)"
+        }
+        if let index = sessions.firstIndex(where: { $0.id == request.sessionID }) {
+            sessions[index].status = decision == .deny ? .idle : .working
+            sessions[index].statusText = decision == .deny ? "Stopped — request denied"
+                : request.toolName == "Bash" ? "Running \(request.summary)" : "\(request.toolName) · \(request.summary)"
+        }
+    }
+
+    func jump(to session: AgentSession) {
+        AgentHosts.activate(session.host)
+    }
+
+    private func hold(_ request: PendingPermission, responder: HookResponder) {
+        responders[request.id] = responder
+        // Claude stopped waiting (answered in the terminal, or the session ended).
+        responder.onClose = { [weak self] in self?.dropPending(id: request.id) }
+        holdTasks[request.id] = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.permissionHold))
+            guard !Task.isCancelled, let self else { return }
+            // No decision: an empty reply hands the prompt back to Claude.
+            responders.removeValue(forKey: request.id)?.respond()
+            dropPending(id: request.id)
+        }
+    }
+
+    private func dropPending(id: UUID) {
+        holdTasks.removeValue(forKey: id)?.cancel()
+        if let responder = responders.removeValue(forKey: id) { responder.respond() }
+        pending.removeAll { $0.id == id }
+    }
+
+    private func dropPending(forSession id: String) {
+        for request in pending where request.sessionID == id { dropPending(id: request.id) }
+    }
+
+    /// Answers every held request with "no decision" (module disabled / app quitting).
+    func releaseAll() {
+        for request in pending { dropPending(id: request.id) }
+    }
+
+    // MARK: Bookkeeping
+
+    private func upsert(_ session: AgentSession) {
+        sessions.removeAll { $0.id == session.id }
+        sessions.insert(session, at: 0)
+        if selectedSessionID == nil || self.session(selectedSessionID ?? "") == nil { selectedSessionID = session.id }
+    }
+
+    /// Sessions whose Claude process is gone (crashed or killed without SessionEnd).
+    func pruneDeadSessions() {
+        let dead = sessions.filter { session in session.processID.map { !AgentHosts.isAlive($0) } ?? false }
+        for session in dead { dropPending(forSession: session.id) }
+        sessions.removeAll { s in dead.contains { $0.id == s.id } }
+    }
+}
