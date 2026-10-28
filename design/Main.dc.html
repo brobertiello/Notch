@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tabbed pages</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+a{color:#F2F2F4}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 1200px; height: 600px; position: relative; overflow: hidden; background: #262A31; font-family: Inter, system-ui, sans-serif; color: #F2F2F4">
+
+  <div style="position: absolute; top: 0; left: 0; right: 0; height: 34px; background: #1B1E23; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; box-sizing: border-box; font-size: 13px; color: #C9CBD1">
+    <div style="display: flex; gap: 18px"><span style="font-weight: 600; color: #F2F2F4">Finder</span><span>File</span><span>Edit</span><span>View</span><span>Go</span></div>
+    <div style="display: flex; gap: 16px"><span>100%</span><span>Tue Oct 27  6:29 PM</span></div>
+  </div>
+
+  <div style="position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 780px; background: #000000; border-radius: 0 0 30px 30px; padding: 0 22px 22px; box-sizing: border-box">
+
+    <div style="height: 40px; display: flex; align-items: center; justify-content: space-between">
+      <nav aria-label="Pages" style="display: flex; gap: 4px">
+        <button style="padding: 6px 12px; border-radius: 999px; background: #26262A; font-size: 13px; font-weight: 600; color: #FFFFFF">Home</button>
+        <button style="padding: 6px 12px; border-radius: 999px; font-size: 13px; color: #A1A1A8">Media</button>
+        <button style="padding: 6px 12px; border-radius: 999px; font-size: 13px; color: #A1A1A8">Shelf</button>
+      </nav>
+      <div aria-hidden="true" style="width: 200px"></div>
+      <div style="display: flex; gap: 4px; align-items: center">
+        <button style="padding: 6px 12px; border-radius: 999px; font-size: 13px; color: #A1A1A8">Tools</button>
+        <button style="padding: 6px 12px; border-radius: 999px; font-size: 13px; color: #A1A1A8; display: flex; gap: 6px; align-items: center">Agents<span style="width: 7px; height: 7px; border-radius: 50%; background: {{accent}}"></span></button>
+        <button aria-label="Settings" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; color: #A1A1A8">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+        </button>
+      </div>
+    </div>
+
+    <div style="display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 12px; margin-top: 10px">
+
+      <section aria-label="Now playing" style="background: #141416; border-radius: 18px; padding: 14px; display: flex; gap: 14px; align-items: center">
+        <div aria-hidden="true" style="width: 92px; height: 92px; flex-shrink: 0; border-radius: 12px; background: #3B2A5C; position: relative; overflow: hidden">
+          <div style="position: absolute; width: 70px; height: 70px; border-radius: 50%; background: #E2725B; left: 30px; top: 30px"></div>
+          <div style="position: absolute; width: 34px; height: 34px; border-radius: 50%; background: #F4C95D; left: 12px; top: 12px"></div>
+        </div>
+        <div style="flex: 1; min-width: 0">
+          <div style="font-size: 11px; color: #8E8E96; display: flex; align-items: center; gap: 6px"><span style="width: 6px; height: 6px; border-radius: 50%; background: #34C759"></span>Spotify</div>
+          <div style="font-size: 15px; font-weight: 600; margin-top: 4px">Night Drive</div>
+          <div style="font-size: 13px; color: #A1A1A8">Kavin Moss</div>
+          <div style="margin-top: 10px; height: 4px; border-radius: 2px; background: #2C2C30"><div style="width: 42%; height: 4px; border-radius: 2px; background: #F2F2F4"></div></div>
+          <div style="display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #8E8E96; margin-top: 4px"><span>1:38</span><span>-2:14</span></div>
+          <div style="display: flex; gap: 6px; margin-top: 4px; align-items: center">
+            <button aria-label="Previous" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"></path></svg></button>
+            <button aria-label="Pause" style="width: 36px; height: 36px; border-radius: 50%; background: #F2F2F4; color: #000; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg></button>
+            <button aria-label="Next" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"></path></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <section aria-label="Today" style="background: #141416; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start">
+          <div>
+            <div style="font-size: 12px; color: #A1A1A8">Tuesday</div>
+            <div style="font-size: 30px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.1">Oct 27</div>
+          </div>
+          <div style="text-align: right">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F4C95D" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+            <div style="font-size: 18px; font-weight: 600">64°</div>
+          </div>
+        </div>
+        <div style="font-size: 11px; color: #8E8E96">Cupertino · H 71° L 48° · Clear</div>
+        <div style="border-top: 1px solid #26262A; padding-top: 8px; font-size: 12px; display: flex; gap: 8px; align-items: center">
+          <span style="width: 3px; height: 26px; border-radius: 2px; background: #5AA9FF"></span>
+          <div><div style="font-weight: 600">Design review</div><div style="color: #8E8E96; font-size: 11px">7:00 – 7:30 PM</div></div>
+        </div>
+      </section>
+
+      <section aria-label="Pomodoro" style="background: #141416; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; align-items: center; justify-content: space-between">
+        <div style="font-size: 11px; color: #8E8E96; align-self: flex-start">FOCUS · 2 of 4</div>
+        <div style="position: relative; width: 96px; height: 96px">
+          <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="42" fill="none" stroke="#2C2C30" stroke-width="6"></circle><circle cx="48" cy="48" r="42" fill="none" stroke="#FF7A45" stroke-width="6" stroke-linecap="round" stroke-dasharray="264" stroke-dashoffset="98" transform="rotate(-90 48 48)"></circle></svg>
+          <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 600">15:42</div>
+        </div>
+        <div style="display: flex; gap: 6px">
+          <button style="padding: 6px 12px; border-radius: 999px; background: #26262A; font-size: 12px">Pause</button>
+          <button style="padding: 6px 12px; border-radius: 999px; font-size: 12px; color: #A1A1A8">Skip</button>
+        </div>
+      </section>
+
+      <section aria-label="Claude agents" style="grid-column: span 2; background: #141416; border-radius: 18px; padding: 14px">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px">
+          <div style="font-size: 13px; font-weight: 600">Claude agents</div>
+          <div style="font-size: 11px; color: #8E8E96">3 sessions · 5h limit 38%</div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: #1F1A12">
+            <span style="width: 8px; height: 8px; border-radius: 50%; background: {{accent}}"></span>
+            <div style="flex: 1; font-size: 12px"><span style="font-weight: 600">api-server</span><span style="color: #C9A979"> · wants to run </span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px">npm test</span></div>
+            <button style="padding: 5px 10px; border-radius: 8px; background: {{accent}}; color: #000; font-size: 12px; font-weight: 600">Allow</button>
+            <button style="padding: 5px 10px; border-radius: 8px; background: #2C2C30; font-size: 12px">Deny</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 12px">
+            <span style="width: 8px; height: 8px; border-radius: 50%; background: #5AA9FF"></span>
+            <span style="font-weight: 600">notch-app</span><span style="color: #8E8E96; flex: 1">Editing NotchGeometry.swift</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8E8E96">4m</span>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; padding: 6px 10px; font-size: 12px">
+            <span style="width: 8px; height: 8px; border-radius: 50%; background: #34C759"></span>
+            <span style="font-weight: 600">docs-site</span><span style="color: #8E8E96; flex: 1">Done — 6 files changed</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8E8E96">12m</span>
+          </div>
+        </div>
+      </section>
+
+      <section aria-label="Shelf" style="border: 1.5px dashed #3A3A40; border-radius: 18px; padding: 14px; display: flex; flex-direction: column; gap: 8px">
+        <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 600"><span>Shelf</span><span style="color: #8E8E96; font-weight: 400; font-size: 11px">3 items</span></div>
+        <div style="display: flex; gap: 8px">
+          <div style="width: 52px; text-align: center; font-size: 10px; color: #A1A1A8"><div style="height: 52px; border-radius: 8px; background: #2B3A55; margin-bottom: 4px"></div>mock.png</div>
+          <div style="width: 52px; text-align: center; font-size: 10px; color: #A1A1A8"><div style="height: 52px; border-radius: 8px; background: #3A2B2B; margin-bottom: 4px"></div>spec.pdf</div>
+          <div style="width: 52px; text-align: center; font-size: 10px; color: #A1A1A8"><div style="height: 52px; border-radius: 8px; background: #2C2C30; margin-bottom: 4px"></div>build.zip</div>
+        </div>
+        <button style="margin-top: auto; padding: 6px; border-radius: 10px; background: #26262A; font-size: 12px; display: flex; gap: 6px; justify-content: center; align-items: center">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8 13a4 4 0 0 1 8 0"></path><circle cx="12" cy="14" r="1"></circle><path d="M12 15v5"></path></svg>
+          AirDrop all
+        </button>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#F5A623","options":["#F5A623","#FF7A45","#5AA9FF","#B48CFF"]},"$preview":{"width":1200,"height":600}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return { accent: this.props.accent ?? '#F5A623' };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+// Hand-kept mirror of design/tokens.json; ThemeTests keeps the two in sync.
+import SwiftUI
+
+enum Theme {
+    enum Colors {
+        /// Flattened token path ("surface", "status.needsYou", "airdrop.bg", …) → 0xRRGGBB.
+        static let hex: [String: UInt32] = [
+            "notch": 0x000000,
+            "surface": 0x141416,
+            "surfaceRaised": 0x1A1A1D,
+            "input": 0x1F1F22,
+            "chip": 0x26262A,
+            "track": 0x2C2C30,
+            "divider": 0x26262A,
+            "dashedBorder": 0x3A3A40,
+            "textPrimary": 0xF2F2F4,
+            "textSecondary": 0xA1A1A8,
+            "textTertiary": 0x8E8E96,
+            "textQuaternary": 0x6B6B72,
+            "textEmphasis": 0xFFFFFF,
+            "textOnAccent": 0x000000,
+            "accent": 0xF5A623,
+            "accentTintBg": 0x1F1A12,
+            "accentTintBorder": 0x3A2E18,
+            "accentTextMuted": 0xC9A979,
+            "status.needsYou": 0xF5A623,
+            "status.working": 0x5AA9FF,
+            "status.done": 0x34C759,
+            "status.idle": 0x3A3A40,
+            "pomodoro": 0xFF7A45,
+            "pomodoroText": 0xFF9A6E,
+            "airdrop.border": 0x5AA9FF,
+            "airdrop.bg": 0x0F1A26,
+            "airdrop.text": 0xA9D0FF,
+            "weatherSun": 0xF4C95D,
+            "switchOn": 0x34C759,
+            "switchOff": 0x3A3A40,
+            "switchKnob": 0xFFFFFF,
+        ]
+
+        private static func token(_ path: String) -> Color {
+            Color(hex: hex[path]!)
+        }
+
+        static let notch = token("notch")
+        static let surface = token("surface")
+        static let surfaceRaised = token("surfaceRaised")
+        static let input = token("input")
+        static let chip = token("chip")
+        static let track = token("track")
+        static let divider = token("divider")
+        static let dashedBorder = token("dashedBorder")
+        static let textPrimary = token("textPrimary")
+        static let textSecondary = token("textSecondary")
+        static let textTertiary = token("textTertiary")
+        static let textQuaternary = token("textQuaternary")
+        static let textEmphasis = token("textEmphasis")
+        static let textOnAccent = token("textOnAccent")
+        static let accent = token("accent")
+        static let accentTintBg = token("accentTintBg")
+        static let accentTintBorder = token("accentTintBorder")
+        static let accentTextMuted = token("accentTextMuted")
+        static let statusNeedsYou = token("status.needsYou")
+        static let statusWorking = token("status.working")
+        static let statusDone = token("status.done")
+        static let statusIdle = token("status.idle")
+        static let pomodoro = token("pomodoro")
+        static let pomodoroText = token("pomodoroText")
+        static let airdropBorder = token("airdrop.border")
+        static let airdropBg = token("airdrop.bg")
+        static let airdropText = token("airdrop.text")
+        static let weatherSun = token("weatherSun")
+        static let switchOn = token("switchOn")
+        static let switchOff = token("switchOff")
+        static let switchKnob = token("switchKnob")
+    }
+
+    enum FontSize {
+        static let caption: CGFloat = 11
+        static let small: CGFloat = 12
+        static let tab: CGFloat = 12.5
+        static let body: CGFloat = 13
+        static let title: CGFloat = 15
+        static let headline: CGFloat = 22
+        static let display: CGFloat = 30
+        static let timerLarge: CGFloat = 34
+    }
+
+    enum Fonts {
+        static func ui(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+            .system(size: size, weight: weight)
+        }
+
+        static func mono(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+            .system(size: size, weight: weight, design: .monospaced)
+        }
+
+        static var caption: Font { ui(FontSize.caption) }
+        static var small: Font { ui(FontSize.small) }
+        static var body: Font { ui(FontSize.body) }
+        static var title: Font { ui(FontSize.title) }
+        static var headline: Font { ui(FontSize.headline) }
+        static var display: Font { ui(FontSize.display) }
+        static var timerLarge: Font { mono(FontSize.timerLarge, weight: .semibold) }
+    }
+
+    enum Radius {
+        static let notchClosedBottom: CGFloat = 12
+        static let dragTargetBottom: CGFloat = 22
+        static let peekBottom: CGFloat = 22
+        static let panelBottom: CGFloat = 30
+        static let card: CGFloat = 18
+        static let innerCard: CGFloat = 12
+        static let row: CGFloat = 10
+        static let control: CGFloat = 8
+        static let pill: CGFloat = 999
+        static let albumArtSmall: CGFloat = 5
+        static let albumArt: CGFloat = 12
+    }
+
+    enum Spacing {
+        static let xs: CGFloat = 4
+        static let sm: CGFloat = 6
+        static let md: CGFloat = 10
+        static let lg: CGFloat = 12
+        static let xl: CGFloat = 16
+        static let xxl: CGFloat = 20
+    }
+
+    enum Size {
+        static let menuBarHeight: CGFloat = 32
+        static let headerHeight: CGFloat = 40
+        static let panelWidth: CGFloat = 840
+        static let panelPaddingSides: CGFloat = 20
+        static let panelPaddingBottom: CGFloat = 20
+        static let pageHeight: CGFloat = 430
+        static let homeRowHeight: CGFloat = 200
+        // closedWidth.idle is "hardware": the measured notch width, not a constant.
+        static let closedWidthMusic: CGFloat = 290
+        static let closedWidthTimer: CGFloat = 300
+        static let closedWidthAgentDone: CGFloat = 400
+        static let closedWidthAgentNeedsYou: CGFloat = 470
+        static let dragTargetWidth: CGFloat = 460
+        static let dragTargetHeight: CGFloat = 116
+        static let peekWidth: CGFloat = 420
+        static let peekHeight: CGFloat = 100
+        static let tabPaddingV: CGFloat = 6
+        static let tabPaddingH: CGFloat = 11
+        static let iconButton: CGFloat = 32
+        static let statusDot: CGFloat = 8
+        static let tabDot: CGFloat = 7
+        static let tabGap: CGFloat = 2
+        static let rowPaddingV: CGFloat = 8
+        static let sideLabel: CGFloat = 14
+        static let switchWidth: CGFloat = 40
+        static let switchHeight: CGFloat = 24
+        static let switchKnob: CGFloat = 18
+        static let minTouchTarget: CGFloat = 28
+    }
+
+    enum Motion {
+        static let expandResponse: Double = 0.4
+        static let expandDampingFraction: Double = 0.78
+        static var expand: Animation {
+            .spring(response: expandResponse, dampingFraction: expandDampingFraction)
+        }
+
+        static let collapseDelayHover: TimeInterval = 300.0 / 1000
+        static let peekDelay: TimeInterval = 120.0 / 1000
+        static let agentDoneDisplay: TimeInterval = 4000.0 / 1000
+        static let copiedFlash: TimeInterval = 1500.0 / 1000
+        static let switchDuration: TimeInterval = 200.0 / 1000
+        static var switchAnimation: Animation { .easeInOut(duration: switchDuration) }
+    }
+}
+
+extension Color {
+    /// 0xRRGGBB, sRGB, opaque.
+    init(hex: UInt32) {
+        self.init(
+            .sRGB,
+            red: Double((hex >> 16) & 0xFF) / 255,
+            green: Double((hex >> 8) & 0xFF) / 255,
+            blue: Double(hex & 0xFF) / 255,
+            opacity: 1
+        )
+    }
+}

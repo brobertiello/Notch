@@ -1,0 +1,214 @@
+import Foundation
+import SwiftUI
+import Testing
+@testable import Notch
+
+/// Keeps Theme.swift in sync with design/tokens.json.
+struct ThemeTests {
+    private static func loadTokens() throws -> [String: Any] {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("design/tokens.json")
+        let data = try Data(contentsOf: url)
+        let object = try JSONSerialization.jsonObject(with: data)
+        return try #require(object as? [String: Any])
+    }
+
+    /// Flattens nested objects into "a.b.c" paths.
+    private static func flatten(_ dict: [String: Any], prefix: String = "") -> [String: Any] {
+        var out: [String: Any] = [:]
+        for (key, value) in dict {
+            let path = prefix.isEmpty ? key : "\(prefix).\(key)"
+            if let nested = value as? [String: Any] {
+                out.merge(flatten(nested, prefix: path)) { a, _ in a }
+            } else {
+                out[path] = value
+            }
+        }
+        return out
+    }
+
+    private static func section(_ tokens: [String: Any], _ path: String) throws -> [String: Any] {
+        var current: Any = tokens
+        for part in path.split(separator: ".") {
+            let dict = try #require(current as? [String: Any], "\(path) is not an object")
+            current = try #require(dict[String(part)], "missing \(path)")
+        }
+        return try #require(current as? [String: Any], "\(path) is not an object")
+    }
+
+    private static func parseHex(_ string: String) -> UInt32? {
+        guard string.hasPrefix("#"), string.count == 7 else { return nil }
+        return UInt32(string.dropFirst(), radix: 16)
+    }
+
+    // MARK: Colors
+
+    @Test func colorHexTableMatchesTokens() throws {
+        let colors = Self.flatten(try Self.section(Self.loadTokens(), "color"))
+        var expected: [String: UInt32] = [:]
+        for (path, value) in colors {
+            let string = try #require(value as? String, "color.\(path) is not a string")
+            let parsed: UInt32 = try #require(Self.parseHex(string), "color.\(path) is not #RRGGBB: \(string)")
+            expected[path] = parsed
+        }
+
+        for (path, value) in expected {
+            #expect(Theme.Colors.hex[path] == value, "color.\(path)")
+        }
+        let extras = Set(Theme.Colors.hex.keys).subtracting(expected.keys)
+        #expect(extras.isEmpty, "Theme.Colors.hex has keys not in tokens.json: \(extras.sorted())")
+    }
+
+    @Test func colorConstantsUseTheirToken() throws {
+        let constants: [String: Color] = [
+            "notch": Theme.Colors.notch,
+            "surface": Theme.Colors.surface,
+            "surfaceRaised": Theme.Colors.surfaceRaised,
+            "input": Theme.Colors.input,
+            "chip": Theme.Colors.chip,
+            "track": Theme.Colors.track,
+            "divider": Theme.Colors.divider,
+            "dashedBorder": Theme.Colors.dashedBorder,
+            "textPrimary": Theme.Colors.textPrimary,
+            "textSecondary": Theme.Colors.textSecondary,
+            "textTertiary": Theme.Colors.textTertiary,
+            "textQuaternary": Theme.Colors.textQuaternary,
+            "textEmphasis": Theme.Colors.textEmphasis,
+            "textOnAccent": Theme.Colors.textOnAccent,
+            "accent": Theme.Colors.accent,
+            "accentTintBg": Theme.Colors.accentTintBg,
+            "accentTintBorder": Theme.Colors.accentTintBorder,
+            "accentTextMuted": Theme.Colors.accentTextMuted,
+            "status.needsYou": Theme.Colors.statusNeedsYou,
+            "status.working": Theme.Colors.statusWorking,
+            "status.done": Theme.Colors.statusDone,
+            "status.idle": Theme.Colors.statusIdle,
+            "pomodoro": Theme.Colors.pomodoro,
+            "pomodoroText": Theme.Colors.pomodoroText,
+            "airdrop.border": Theme.Colors.airdropBorder,
+            "airdrop.bg": Theme.Colors.airdropBg,
+            "airdrop.text": Theme.Colors.airdropText,
+            "weatherSun": Theme.Colors.weatherSun,
+            "switchOn": Theme.Colors.switchOn,
+            "switchOff": Theme.Colors.switchOff,
+            "switchKnob": Theme.Colors.switchKnob,
+        ]
+        #expect(Set(constants.keys) == Set(Theme.Colors.hex.keys))
+        for (path, color) in constants {
+            let hex = try #require(Theme.Colors.hex[path], "no hex for \(path)")
+            #expect(color == Color(hex: hex), "Theme.Colors constant for \(path)")
+        }
+    }
+
+    // MARK: Numbers
+
+    private static let numbers: [String: CGFloat] = [
+        "font.size.caption": Theme.FontSize.caption,
+        "font.size.small": Theme.FontSize.small,
+        "font.size.tab": Theme.FontSize.tab,
+        "font.size.body": Theme.FontSize.body,
+        "font.size.title": Theme.FontSize.title,
+        "font.size.headline": Theme.FontSize.headline,
+        "font.size.display": Theme.FontSize.display,
+        "font.size.timerLarge": Theme.FontSize.timerLarge,
+
+        "radius.notchClosedBottom": Theme.Radius.notchClosedBottom,
+        "radius.dragTargetBottom": Theme.Radius.dragTargetBottom,
+        "radius.peekBottom": Theme.Radius.peekBottom,
+        "radius.panelBottom": Theme.Radius.panelBottom,
+        "radius.card": Theme.Radius.card,
+        "radius.innerCard": Theme.Radius.innerCard,
+        "radius.row": Theme.Radius.row,
+        "radius.control": Theme.Radius.control,
+        "radius.pill": Theme.Radius.pill,
+        "radius.albumArtSmall": Theme.Radius.albumArtSmall,
+        "radius.albumArt": Theme.Radius.albumArt,
+
+        "spacing.xs": Theme.Spacing.xs,
+        "spacing.sm": Theme.Spacing.sm,
+        "spacing.md": Theme.Spacing.md,
+        "spacing.lg": Theme.Spacing.lg,
+        "spacing.xl": Theme.Spacing.xl,
+        "spacing.xxl": Theme.Spacing.xxl,
+
+        "size.menuBarHeight": Theme.Size.menuBarHeight,
+        "size.headerHeight": Theme.Size.headerHeight,
+        "size.panelWidth": Theme.Size.panelWidth,
+        "size.panelPadding.sides": Theme.Size.panelPaddingSides,
+        "size.panelPadding.bottom": Theme.Size.panelPaddingBottom,
+        "size.pageHeight": Theme.Size.pageHeight,
+        "size.homeRowHeight": Theme.Size.homeRowHeight,
+        "size.closedWidth.music": Theme.Size.closedWidthMusic,
+        "size.closedWidth.timer": Theme.Size.closedWidthTimer,
+        "size.closedWidth.agentDone": Theme.Size.closedWidthAgentDone,
+        "size.closedWidth.agentNeedsYou": Theme.Size.closedWidthAgentNeedsYou,
+        "size.closedWidth.dragTarget": Theme.Size.dragTargetWidth,
+        "size.dragTargetHeight": Theme.Size.dragTargetHeight,
+        "size.peek.width": Theme.Size.peekWidth,
+        "size.peek.height": Theme.Size.peekHeight,
+        "size.tabPadding.v": Theme.Size.tabPaddingV,
+        "size.tabPadding.h": Theme.Size.tabPaddingH,
+        "size.iconButton": Theme.Size.iconButton,
+        "size.statusDot": Theme.Size.statusDot,
+        "size.tabDot": Theme.Size.tabDot,
+        "size.tabGap": Theme.Size.tabGap,
+        "size.rowPaddingV": Theme.Size.rowPaddingV,
+        "size.sideLabel": Theme.Size.sideLabel,
+        "size.switch.width": Theme.Size.switchWidth,
+        "size.switch.height": Theme.Size.switchHeight,
+        "size.switch.knob": Theme.Size.switchKnob,
+        "size.minTouchTarget": Theme.Size.minTouchTarget,
+    ]
+
+    @Test func numericTokensMatchTheme() throws {
+        let tokens = try Self.loadTokens()
+        var jsonNumbers: [String: Double] = [:]
+        for prefix in ["font.size", "radius", "spacing", "size"] {
+            for (path, value) in Self.flatten(try Self.section(tokens, prefix), prefix: prefix) {
+                if value is String { continue }  // e.g. closedWidth.idle = "hardware"
+                jsonNumbers[path] = try #require(value as? Double, "\(path) is not a number")
+            }
+        }
+
+        for (path, value) in jsonNumbers {
+            let themeValue = try #require(Self.numbers[path], "no Theme constant mapped for \(path)")
+            #expect(Double(themeValue) == value, "\(path)")
+        }
+        let extras = Set(Self.numbers.keys).subtracting(jsonNumbers.keys)
+        #expect(extras.isEmpty, "mapping has paths not in tokens.json: \(extras.sorted())")
+    }
+
+    // MARK: Motion
+
+    @Test func motionTokensMatchTheme() throws {
+        let motion = try Self.section(Self.loadTokens(), "motion")
+        let expand = try #require(motion["expand"] as? [String: Any])
+
+        func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
+        func ms(_ key: String) throws -> Double {
+            let value = try #require(motion[key] as? Double, "motion.\(key)")
+            return value / 1000
+        }
+
+        let response = try #require(expand["response"] as? Double)
+        let dampingFraction = try #require(expand["dampingFraction"] as? Double)
+        let collapseDelayHover = try ms("collapseDelayHoverMs")
+        let agentDoneDisplay = try ms("agentDoneDisplayMs")
+        let copiedFlash = try ms("copiedFlashMs")
+        let peekDelay = try ms("peekDelayMs")
+
+        #expect(close(Theme.Motion.expandResponse, response))
+        #expect(close(Theme.Motion.expandDampingFraction, dampingFraction))
+        #expect(close(Theme.Motion.collapseDelayHover, collapseDelayHover))
+        #expect(close(Theme.Motion.peekDelay, peekDelay))
+        #expect(close(Theme.Motion.agentDoneDisplay, agentDoneDisplay))
+        #expect(close(Theme.Motion.copiedFlash, copiedFlash))
+
+        // "200ms ease"
+        let switchSpec = try #require(motion["switch"] as? String)
+        let switchMs = try #require(switchSpec.split(separator: "ms").first.flatMap { Double($0) })
+        #expect(close(Theme.Motion.switchDuration, switchMs / 1000))
+    }
+}

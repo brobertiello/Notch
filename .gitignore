@@ -1,0 +1,22 @@
+# Xcode
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+build/
+.build/
+*.xcuserstate
+
+# Local signing overrides (team ID / identity)
+Config/Signing.local.xcconfig
+
+# macOS
+.DS_Store
+
+# Handoff archive (contents are committed unpacked)
+*.zip
+
+# Coverage output from running instrumented builds directly
+*.profraw
+
+# Claude Code session-local state
+.claude/scheduled_tasks.lock

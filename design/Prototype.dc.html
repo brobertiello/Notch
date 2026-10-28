@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notch prototype</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=JetBrains+Mono:wght@500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input{font:inherit}
+a{color:#F2F2F4}a:hover{color:#FFFFFF}
+</style>
+</helmet>
+<div style="width: 1200px; height: 640px; position: relative; overflow: hidden; background: #262A31; font-family: Inter, system-ui, sans-serif; color: #F2F2F4">
+
+  <div onClick="{{closePanel}}" style="position: absolute; inset: 0; z-index: 0"></div>
+
+  <div style="position: absolute; top: 0; left: 0; right: 0; height: 34px; background: #1B1E23; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; box-sizing: border-box; font-size: 13px; color: #C9CBD1; z-index: 1">
+    <div style="display: flex; gap: 18px"><span style="font-weight: 600; color: #F2F2F4">Finder</span><span>File</span><span>Edit</span><span>View</span><span>Go</span></div>
+    <div style="display: flex; gap: 16px"><span>100%</span><span>Tue Oct 27  6:29 PM</span></div>
+  </div>
+
+  <div onClick="{{panelClick}}" onMouseEnter="{{hoverOpen}}" style="position: absolute; top: 0; left: 50%; transform: translateX(-50%); z-index: 2; background: #000000; box-sizing: border-box; overflow: hidden; width: {{panelW}}; height: {{panelH}}; border-radius: {{panelR}}; padding: {{panelPad}}; cursor: {{panelCursor}}; transition: width 0.4s cubic-bezier(0.3, 1.25, 0.5, 1), border-radius 0.3s, padding 0.3s">
+
+    <sc-if value="{{closed}}" hint-placeholder-val="{{ false }}">
+      <sc-if value="{{actMusic}}" hint-placeholder-val="{{ false }}">
+        <div style="height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px">
+          <div aria-hidden="true" style="width: 20px; height: 20px; border-radius: 5px; background: {{track.b}}"></div>
+          <div aria-hidden="true" style="display: flex; align-items: center; gap: 2px; height: 16px"><span style="width: 3px; height: 8px; border-radius: 2px; background: #34C759"></span><span style="width: 3px; height: 14px; border-radius: 2px; background: #34C759"></span><span style="width: 3px; height: 10px; border-radius: 2px; background: #34C759"></span><span style="width: 3px; height: 16px; border-radius: 2px; background: #34C759"></span><span style="width: 3px; height: 6px; border-radius: 2px; background: #34C759"></span></div>
+        </div>
+      </sc-if>
+      <sc-if value="{{actTimer}}" hint-placeholder-val="{{ false }}">
+        <div style="height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px">
+          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#2C2C30" stroke-width="3"></circle><circle cx="12" cy="12" r="9" fill="none" stroke="#FF7A45" stroke-width="3" stroke-dasharray="56.5" stroke-dashoffset="{{smallRingOffset}}" transform="rotate(-90 12 12)"></circle></svg>
+          <span style="font-family: 'JetBrains Mono', monospace; font-size: 13px; font-weight: 600; color: #FF9A6E">{{timeStr}}</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{actAgent}}" hint-placeholder-val="{{ false }}">
+        <div style="height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 12px">
+          <div style="display: flex; gap: 8px; align-items: center"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{accent}}; box-shadow: 0 0 0 3px #3A2B10"></span><span style="font-weight: 600">api-server</span></div>
+          <div style="display: flex; gap: 8px; align-items: center"><span style="color: #C9A979">npm test?</span><button onClick="{{allowAgent}}" style="padding: 2px 8px; border-radius: 6px; background: {{accent}}; color: #000; font-weight: 600; font-size: 12px">Allow</button></div>
+        </div>
+      </sc-if>
+      <sc-if value="{{actDone}}" hint-placeholder-val="{{ false }}">
+        <div style="height: 32px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 12px">
+          <div style="display: flex; gap: 8px; align-items: center"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#34C759" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg><span style="font-weight: 600">api-server</span></div>
+          <span style="color: #A1A1A8">{{doneText}}</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{actDrag}}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 36px 14px 14px; display: flex; gap: 10px; height: 116px; box-sizing: border-box">
+          <div style="flex: 1; border: 1.5px dashed #5A5A62; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; background: #121214">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l2 3h4l2-3h5"></path><path d="M5 6h14l2 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5z"></path></svg>Keep on Shelf
+          </div>
+          <div style="flex: 1; border: 1.5px solid #5AA9FF; border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; background: #0F1A26; color: #A9D0FF">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8 13a4 4 0 0 1 8 0"></path><circle cx="12" cy="14" r="1"></circle><path d="M12 15v5"></path></svg>AirDrop
+          </div>
+        </div>
+      </sc-if>
+    </sc-if>
+
+    <sc-if value="{{open}}" hint-placeholder-val="{{ true }}">
+      <div style="height: 40px; display: flex; align-items: center; justify-content: space-between">
+        <nav aria-label="Pages, left" style="display: flex; gap: 2px; width: 300px">
+          <sc-for list="{{leftTabs}}" as="t" hint-placeholder-count="4">
+            <button onClick="{{t.pick}}" style="padding: 6px 11px; border-radius: 999px; font-size: 12.5px; display: flex; gap: 6px; align-items: center; background: {{t.bg}}; color: {{t.fg}}; font-weight: {{t.fw}}">{{t.label}}</button>
+          </sc-for>
+        </nav>
+        <div aria-hidden="true" style="width: 190px"></div>
+        <div style="display: flex; gap: 2px; width: 300px; justify-content: flex-end; align-items: center">
+          <sc-for list="{{rightTabs}}" as="t" hint-placeholder-count="3">
+            <button onClick="{{t.pick}}" style="padding: 6px 11px; border-radius: 999px; font-size: 12.5px; display: flex; gap: 6px; align-items: center; background: {{t.bg}}; color: {{t.fg}}; font-weight: {{t.fw}}">{{t.label}}<sc-if value="{{t.dot}}" hint-placeholder-val="{{ false }}"><span style="width: 7px; height: 7px; border-radius: 50%; background: {{accent}}"></span></sc-if></button>
+          </sc-for>
+          <button onClick="{{openSettings}}" aria-label="Settings" style="width: 32px; height: 32px; border-radius: 999px; display: flex; align-items: center; justify-content: center; background: {{gearBg}}; color: {{gearFg}}">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>
+          </button>
+        </div>
+      </div>
+
+      <div style="margin-top: 10px; height: 430px">
+
+        <sc-if value="{{isHome}}" hint-placeholder-val="{{ true }}">
+          <div style="display: grid; grid-template-columns: 1.35fr 1fr 1fr; grid-auto-rows: 200px; gap: 12px">
+            <sc-if value="{{mediaOn}}" hint-placeholder-val="{{ true }}">
+              <section aria-label="Now playing" style="background: #141416; border-radius: 18px; padding: 16px; display: flex; gap: 14px; align-items: center">
+                <div aria-hidden="true" style="width: 110px; height: 110px; flex-shrink: 0; border-radius: 12px; position: relative; overflow: hidden; background: {{track.a}}">
+                  <div style="position: absolute; width: 80px; height: 80px; border-radius: 50%; left: 38px; top: 38px; background: {{track.b}}"></div>
+                  <div style="position: absolute; width: 36px; height: 36px; border-radius: 50%; left: 14px; top: 14px; background: {{track.c}}"></div>
+                </div>
+                <div style="flex: 1; min-width: 0">
+                  <div style="font-size: 11px; color: #8E8E96">{{track.src}}</div>
+                  <div style="font-size: 15px; font-weight: 600; margin-top: 4px">{{track.title}}</div>
+                  <div style="font-size: 13px; color: #A1A1A8">{{track.artist}}</div>
+                  <div style="margin-top: 12px; height: 4px; border-radius: 2px; background: #2C2C30"><div style="height: 4px; border-radius: 2px; background: #F2F2F4; width: {{progressPct}}"></div></div>
+                  <div style="display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: #8E8E96; margin-top: 4px"><span>{{elapsedStr}}</span><span>{{remainStr}}</span></div>
+                  <div style="display: flex; gap: 6px; margin-top: 6px; align-items: center">
+                    <button onClick="{{prevTrack}}" aria-label="Previous" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"></path></svg></button>
+                    <button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width: 36px; height: 36px; border-radius: 50%; background: #F2F2F4; color: #000; display: flex; align-items: center; justify-content: center">
+                      <sc-if value="{{playing}}" hint-placeholder-val="{{ true }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg></sc-if>
+                      <sc-if value="{{paused}}" hint-placeholder-val="{{ false }}"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z"></path></svg></sc-if>
+                    </button>
+                    <button onClick="{{nextTrack}}" aria-label="Next" style="width: 32px; height: 32px; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"></path></svg></button>
+                  </div>
+                </div>
+              </section>
+            </sc-if>
+
+            <section aria-label="Today" style="background: #141416; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; justify-content: space-between">
+              <div style="display: flex; justify-content: space-between; align-items: flex-start">
+                <div><div style="font-size: 12px; color: #A1A1A8">Tuesday</div><div style="font-size: 30px; font-weight: 700; letter-spacing: -0.5px; line-height: 1.1">Oct 27</div></div>
+                <div style="text-align: right">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F4C95D" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path></svg>
+                  <div style="font-size: 18px; font-weight: 600">64°</div>
+                </div>
+              </div>
+              <div style="font-size: 11px; color: #8E8E96">Cupertino · H 71° L 48° · Clear</div>
+              <div style="border-top: 1px solid #26262A; padding-top: 10px; font-size: 12px; display: flex; gap: 8px; align-items: center">
+                <span style="width: 3px; height: 26px; border-radius: 2px; background: #5AA9FF"></span>
+                <div><div style="font-weight: 600">Design review</div><div style="color: #8E8E96; font-size: 11px">7:00 – 7:30 PM</div></div>
+              </div>
+            </section>
+
+            <sc-if value="{{toolsOn}}" hint-placeholder-val="{{ true }}">
+              <section aria-label="Pomodoro" style="background: #141416; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: space-between">
+                <div style="font-size: 11px; color: #8E8E96; align-self: flex-start">{{phaseLabel}}</div>
+                <div style="position: relative; width: 96px; height: 96px">
+                  <svg width="96" height="96" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="42" fill="none" stroke="#2C2C30" stroke-width="6"></circle><circle cx="48" cy="48" r="42" fill="none" stroke="#FF7A45" stroke-width="6" stroke-linecap="round" stroke-dasharray="263.9" stroke-dashoffset="{{homeRingOffset}}" transform="rotate(-90 48 48)"></circle></svg>
+                  <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 20px; font-weight: 600">{{timeStr}}</div>
+                </div>
+                <div style="display: flex; gap: 6px">
+                  <button onClick="{{toggleTimer}}" style="padding: 6px 14px; border-radius: 999px; background: #26262A; font-size: 12px">{{timerBtn}}</button>
+                  <button onClick="{{resetTimer}}" style="padding: 6px 12px; border-radius: 999px; font-size: 12px; color: #A1A1A8">Reset</button>
+                </div>
+              </section>
+            </sc-if>
+
+            <sc-if value="{{agentsOn}}" hint-placeholder-val="{{ true }}">
+              <section aria-label="Claude agents" style="grid-column: span 2; background: #141416; border-radius: 18px; padding: 16px">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px">
+                  <div style="font-size: 13px; font-weight: 600">Claude agents</div>
+                  <div style="font-size: 11px; color: #8E8E96">3 sessions · 5h limit 38%</div>
+                </div>
+                <sc-if value="{{agentPending}}" hint-placeholder-val="{{ true }}">
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; background: #1F1A12; margin-bottom: 4px">
+                    <span style="width: 8px; height: 8px; border-radius: 50%; background: {{accent}}"></span>
+                    <div style="flex: 1; font-size: 12px"><span style="font-weight: 600">api-server</span><span style="color: #C9A979"> · wants to run </span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px">npm test</span></div>
+                    <button onClick="{{allowAgent}}" style="padding: 5px 10px; border-radius: 8px; background: {{accent}}; color: #000; font-size: 12px; font-weight: 600">Allow</button>
+                    <button onClick="{{denyAgent}}" style="padding: 5px 10px; border-radius: 8px; background: #2C2C30; font-size: 12px">Deny</button>
+                  </div>
+                </sc-if>
+                <sc-for list="{{sessions}}" as="se" hint-placeholder-count="3">
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 7px 10px; font-size: 12px">
+                    <span style="width: 8px; height: 8px; border-radius: 50%; background: {{se.color}}"></span>
+                    <span style="font-weight: 600; width: 90px">{{se.name}}</span><span style="color: #8E8E96; flex: 1">{{se.status}}</span><span style="font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8E8E96">{{se.age}}</span>
+                  </div>
+                </sc-for>
+              </section>
+            </sc-if>
+
+            <sc-if value="{{shelfOn}}" hint-placeholder-val="{{ true }}">
+              <section aria-label="Shelf" style="border: 1.5px dashed #3A3A40; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+                <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 600"><span>Shelf</span><span style="color: #8E8E96; font-weight: 400; font-size: 11px">{{shelfCount}}</span></div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                  <sc-for list="{{shelfPreview}}" as="f" hint-placeholder-count="3">
+                    <div style="width: 52px; text-align: center; font-size: 10px; color: #A1A1A8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap"><div style="height: 52px; border-radius: 8px; margin-bottom: 4px; background: {{f.color}}"></div>{{f.name}}</div>
+                  </sc-for>
+                </div>
+                <button onClick="{{airdropAll}}" style="margin-top: auto; padding: 7px; border-radius: 10px; background: #26262A; font-size: 12px">AirDrop all</button>
+              </section>
+            </sc-if>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isMedia}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; gap: 14px; height: 100%">
+            <section aria-label="Now playing" style="flex: 1.4; background: #141416; border-radius: 18px; padding: 20px; display: flex; gap: 20px">
+              <div aria-hidden="true" style="width: 220px; height: 220px; flex-shrink: 0; border-radius: 16px; position: relative; overflow: hidden; background: {{track.a}}">
+                <div style="position: absolute; width: 160px; height: 160px; border-radius: 50%; left: 80px; top: 80px; background: {{track.b}}"></div>
+                <div style="position: absolute; width: 70px; height: 70px; border-radius: 50%; left: 26px; top: 26px; background: {{track.c}}"></div>
+              </div>
+              <div style="flex: 1; display: flex; flex-direction: column; min-width: 0">
+                <div style="display: flex; gap: 6px">
+                  <sc-for list="{{sources}}" as="src" hint-placeholder-count="3">
+                    <button onClick="{{src.pick}}" style="padding: 4px 10px; border-radius: 999px; font-size: 11px; background: {{src.bg}}; color: {{src.fg}}">{{src.label}}</button>
+                  </sc-for>
+                </div>
+                <div style="font-size: 22px; font-weight: 700; margin-top: 18px">{{track.title}}</div>
+                <div style="font-size: 15px; color: #A1A1A8">{{track.artist}}</div>
+                <div aria-hidden="true" style="display: flex; align-items: flex-end; gap: 3px; height: 30px; margin-top: 16px">
+                  <span style="width: 4px; height: 10px; border-radius: 2px; background: #34C759"></span><span style="width: 4px; height: 22px; border-radius: 2px; background: #34C759"></span><span style="width: 4px; height: 14px; border-radius: 2px; background: #34C759"></span><span style="width: 4px; height: 30px; border-radius: 2px; background: #34C759"></span><span style="width: 4px; height: 12px; border-radius: 2px; background: #34C759"></span><span style="width: 4px; height: 20px; border-radius: 2px; background: #34C759"></span><span style="width: 4px; height: 8px; border-radius: 2px; background: #34C759"></span><span style="width: 4px; height: 24px; border-radius: 2px; background: #34C759"></span><span style="width: 4px; height: 16px; border-radius: 2px; background: #34C759"></span>
+                </div>
+                <div style="margin-top: auto; height: 5px; border-radius: 3px; background: #2C2C30"><div style="height: 5px; border-radius: 3px; background: #F2F2F4; width: {{progressPct}}"></div></div>
+                <div style="display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #8E8E96; margin-top: 6px"><span>{{elapsedStr}}</span><span>{{remainStr}}</span></div>
+                <div style="display: flex; gap: 14px; margin-top: 10px; align-items: center; justify-content: center">
+                  <button onClick="{{prevTrack}}" aria-label="Previous" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h2v14H6zM20 5v14L9 12z"></path></svg></button>
+                  <button onClick="{{togglePlay}}" aria-label="{{playLabel}}" style="width: 52px; height: 52px; border-radius: 50%; background: #F2F2F4; color: #000; display: flex; align-items: center; justify-content: center">
+                    <sc-if value="{{playing}}" hint-placeholder-val="{{ true }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"></path></svg></sc-if>
+                    <sc-if value="{{paused}}" hint-placeholder-val="{{ false }}"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5v14l12-7z"></path></svg></sc-if>
+                  </button>
+                  <button onClick="{{nextTrack}}" aria-label="Next" style="width: 44px; height: 44px; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16 5h2v14h-2zM4 5v14l11-7z"></path></svg></button>
+                </div>
+              </div>
+            </section>
+            <section aria-label="Up next" style="flex: 0.8; background: #141416; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+              <div style="font-size: 13px; font-weight: 600">Up next</div>
+              <sc-for list="{{queue}}" as="q" hint-placeholder-count="3">
+                <button onClick="{{q.pick}}" style="display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 10px; text-align: left; background: {{q.bg}}">
+                  <span style="width: 36px; height: 36px; border-radius: 6px; flex-shrink: 0; background: {{q.b}}"></span>
+                  <span style="display: flex; flex-direction: column; min-width: 0"><span style="font-size: 13px; font-weight: 600">{{q.title}}</span><span style="font-size: 11px; color: #8E8E96">{{q.artist}}</span></span>
+                </button>
+              </sc-for>
+              <div style="margin-top: auto; display: flex; gap: 10px; align-items: center; font-size: 11px; color: #8E8E96">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"></path><path d="M16 9a4 4 0 0 1 0 6"></path></svg>
+                <div style="flex: 1; height: 4px; border-radius: 2px; background: #2C2C30"><div style="width: 64%; height: 4px; border-radius: 2px; background: #A1A1A8"></div></div>
+              </div>
+            </section>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isShelf}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 12px; height: 100%">
+            <section aria-label="Shelf items" style="flex: 1; border: 1.5px dashed #3A3A40; border-radius: 18px; padding: 18px; display: flex; flex-direction: column">
+              <div style="display: flex; justify-content: space-between; align-items: center">
+                <div style="font-size: 14px; font-weight: 600">Shelf <span style="font-weight: 400; color: #8E8E96; font-size: 12px; margin-left: 6px">{{shelfCount}} · items expire after 1 day</span></div>
+                <div style="font-size: 12px; color: #8E8E96">Drop files here · drag out to use</div>
+              </div>
+              <div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; margin-top: 16px">
+                <sc-for list="{{shelf}}" as="f" hint-placeholder-count="5">
+                  <div style="position: relative; text-align: center; font-size: 11px; color: #C9CBD1">
+                    <div style="height: 92px; border-radius: 12px; margin-bottom: 6px; display: flex; align-items: center; justify-content: center; font-family: 'JetBrains Mono', monospace; font-size: 11px; color: #E6E6EA; background: {{f.color}}">{{f.ext}}</div>
+                    <div style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{f.name}}</div>
+                    <div style="color: #6B6B72; font-size: 10px">{{f.size}}</div>
+                    <button onClick="{{f.remove}}" aria-label="Remove {{f.name}}" style="position: absolute; top: -6px; right: -6px; width: 22px; height: 22px; border-radius: 50%; background: #3A3A40; font-size: 12px; line-height: 22px">×</button>
+                  </div>
+                </sc-for>
+              </div>
+              <sc-if value="{{shelfEmpty}}" hint-placeholder-val="{{ false }}">
+                <div style="flex: 1; display: flex; align-items: center; justify-content: center; color: #8E8E96; font-size: 13px">Shelf is empty — drag files onto the notch</div>
+              </sc-if>
+            </section>
+            <div style="display: flex; gap: 10px; align-items: center">
+              <button onClick="{{airdropAll}}" style="padding: 9px 16px; border-radius: 10px; background: #26262A; font-size: 13px; display: flex; gap: 8px; align-items: center"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 14 0M8 13a4 4 0 0 1 8 0"></path><circle cx="12" cy="14" r="1"></circle><path d="M12 15v5"></path></svg>AirDrop all</button>
+              <button onClick="{{clearShelf}}" style="padding: 9px 16px; border-radius: 10px; background: #141416; font-size: 13px; color: #A1A1A8">Clear shelf</button>
+              <button onClick="{{restoreShelf}}" style="padding: 9px 16px; border-radius: 10px; background: #141416; font-size: 13px; color: #A1A1A8">Restore demo files</button>
+              <span style="font-size: 12px; color: #5AA9FF; margin-left: 6px">{{shelfMsg}}</span>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isTools}}" hint-placeholder-val="{{ false }}">
+          <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; height: 100%">
+            <section aria-label="Pomodoro" style="background: #141416; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; align-items: center">
+              <div style="display: flex; gap: 4px; align-self: stretch">
+                <sc-for list="{{phases}}" as="p" hint-placeholder-count="3">
+                  <button onClick="{{p.pick}}" style="flex: 1; padding: 5px 0; border-radius: 8px; font-size: 11px; background: {{p.bg}}; color: {{p.fg}}">{{p.label}}</button>
+                </sc-for>
+              </div>
+              <div style="position: relative; width: 170px; height: 170px; margin-top: 26px">
+                <svg width="170" height="170" viewBox="0 0 170 170" aria-hidden="true"><circle cx="85" cy="85" r="76" fill="none" stroke="#2C2C30" stroke-width="8"></circle><circle cx="85" cy="85" r="76" fill="none" stroke="#FF7A45" stroke-width="8" stroke-linecap="round" stroke-dasharray="477.5" stroke-dashoffset="{{bigRingOffset}}" transform="rotate(-90 85 85)"></circle></svg>
+                <div style="position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center">
+                  <div style="font-family: 'JetBrains Mono', monospace; font-size: 34px; font-weight: 600">{{timeStr}}</div>
+                  <div style="font-size: 11px; color: #8E8E96">{{sessionsLabel}}</div>
+                </div>
+              </div>
+              <div style="display: flex; gap: 8px; margin-top: auto">
+                <button onClick="{{toggleTimer}}" style="padding: 9px 22px; border-radius: 999px; background: #FF7A45; color: #000; font-size: 13px; font-weight: 600">{{timerBtn}}</button>
+                <button onClick="{{resetTimer}}" style="padding: 9px 16px; border-radius: 999px; background: #26262A; font-size: 13px">Reset</button>
+              </div>
+            </section>
+
+            <section aria-label="To-do" style="background: #141416; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 6px; min-height: 0">
+              <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 600"><span>To-do</span><span style="font-weight: 400; color: #8E8E96; font-size: 11px">{{todoCount}}</span></div>
+              <div style="display: flex; flex-direction: column; gap: 2px; overflow-y: auto; flex: 1; min-height: 0">
+                <sc-for list="{{todos}}" as="td" hint-placeholder-count="5">
+                  <button onClick="{{td.toggle}}" aria-pressed="{{td.done}}" style="display: flex; gap: 10px; align-items: center; padding: 7px 4px; text-align: left; font-size: 13px">
+                    <span style="width: 16px; height: 16px; border-radius: 5px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; box-sizing: border-box; border: {{td.border}}; background: {{td.boxBg}}"><sc-if value="{{td.done}}" hint-placeholder-val="{{ false }}"><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg></sc-if></span>
+                    <span style="color: {{td.fg}}; text-decoration: {{td.deco}}">{{td.text}}</span>
+                  </button>
+                </sc-for>
+              </div>
+              <form onSubmit="{{addTodo}}" style="display: flex; gap: 6px">
+                <label style="flex: 1; display: flex"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">New task</span><input type="text" value="{{newTodo}}" onChange="{{onTodoInput}}" placeholder="Add a task" style="flex: 1; height: 32px; border-radius: 8px; border: 0; background: #1F1F22; color: #F2F2F4; padding: 0 10px; font-size: 12px; outline: none"></label>
+                <button type="submit" style="height: 32px; padding: 0 12px; border-radius: 8px; background: #26262A; font-size: 12px">Add</button>
+              </form>
+            </section>
+
+            <section aria-label="Clipboard history" style="background: #141416; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; font-size: 13px; font-weight: 600"><span>Clipboard</span><span style="font-weight: 400; color: #8E8E96; font-size: 11px">⌘⇧V</span></div>
+              <sc-for list="{{clips}}" as="c" hint-placeholder-count="5">
+                <button onClick="{{c.copy}}" style="display: flex; gap: 8px; align-items: center; padding: 9px 10px; border-radius: 8px; text-align: left; font-size: 12px; background: {{c.bg}}; color: #D7D7DC">
+                  <span style="flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: {{c.font}}">{{c.text}}</span>
+                  <span style="font-size: 10px; color: {{c.tagFg}}">{{c.tag}}</span>
+                </button>
+              </sc-for>
+              <div style="margin-top: auto; font-size: 11px; color: #8E8E96">Concealed items from password managers are skipped</div>
+            </section>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isAgents}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; gap: 12px; height: 100%">
+            <div role="list" aria-label="Sessions" style="width: 230px; display: flex; flex-direction: column; gap: 6px">
+              <sc-for list="{{sessionsFull}}" as="se" hint-placeholder-count="4">
+                <div role="listitem" style="padding: 12px; border-radius: 12px; background: {{se.bg}}">
+                  <div style="display: flex; gap: 8px; align-items: center; font-size: 13px; font-weight: 600"><span style="width: 8px; height: 8px; border-radius: 50%; background: {{se.color}}"></span>{{se.name}}</div>
+                  <div style="font-size: 12px; margin-top: 4px; color: {{se.statusFg}}">{{se.status}}</div>
+                  <div style="font-size: 11px; color: #8E8E96; margin-top: 2px">{{se.where}} · {{se.age}}</div>
+                </div>
+              </sc-for>
+            </div>
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 10px; min-width: 0">
+              <sc-if value="{{agentPending}}" hint-placeholder-val="{{ true }}">
+                <section aria-label="Permission request" style="padding: 18px; border-radius: 16px; background: #141416; border: 1px solid #3A2E18">
+                  <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.4px; color: {{accent}}">PERMISSION REQUEST · api-server</div>
+                  <div style="font-size: 16px; font-weight: 600; margin-top: 6px">Run a shell command</div>
+                  <div style="margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #0A0A0B; font-family: 'JetBrains Mono', monospace; font-size: 12px; color: #E6E6EA">npm test -- --coverage</div>
+                  <div style="font-size: 11px; color: #8E8E96; margin-top: 6px; font-family: 'JetBrains Mono', monospace">~/code/api-server</div>
+                  <div style="display: flex; gap: 8px; margin-top: 14px">
+                    <button onClick="{{allowAgent}}" style="padding: 8px 14px; border-radius: 10px; color: #000; font-size: 13px; font-weight: 600; background: {{accent}}">Allow once</button>
+                    <button onClick="{{alwaysAgent}}" style="padding: 8px 14px; border-radius: 10px; background: #26262A; font-size: 13px">Always allow npm test</button>
+                    <button onClick="{{denyAgent}}" style="padding: 8px 14px; border-radius: 10px; background: #26262A; font-size: 13px; margin-left: auto">Deny</button>
+                  </div>
+                </section>
+              </sc-if>
+              <sc-if value="{{noPending}}" hint-placeholder-val="{{ false }}">
+                <section aria-label="No requests" style="padding: 18px; border-radius: 16px; background: #141416; display: flex; align-items: center; gap: 14px">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#34C759" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"></path></svg>
+                  <div style="flex: 1"><div style="font-size: 14px; font-weight: 600">No pending requests</div><div style="font-size: 12px; color: #8E8E96">{{lastDecision}}</div></div>
+                  <button onClick="{{replayAgent}}" style="padding: 7px 12px; border-radius: 10px; background: #26262A; font-size: 12px">Replay demo request</button>
+                </section>
+              </sc-if>
+              <section aria-label="Session details" style="padding: 16px; border-radius: 16px; background: #141416; display: flex; gap: 18px">
+                <div style="flex: 1">
+                  <div style="font-size: 12px; color: #8E8E96; margin-bottom: 8px">api-server · recent activity</div>
+                  <div style="display: flex; flex-direction: column; gap: 7px; font-size: 12px">
+                    <div style="display: flex; gap: 8px"><span style="font-family: 'JetBrains Mono', monospace; color: #6B6B72; width: 38px">6:28</span><span>Edit · routes/users.ts</span></div>
+                    <div style="display: flex; gap: 8px"><span style="font-family: 'JetBrains Mono', monospace; color: #6B6B72; width: 38px">6:27</span><span>Read · 4 files</span></div>
+                    <div style="display: flex; gap: 8px"><span style="font-family: 'JetBrains Mono', monospace; color: #6B6B72; width: 38px">6:25</span><span>Prompt · “add pagination to /users”</span></div>
+                  </div>
+                </div>
+                <div style="width: 160px; display: flex; flex-direction: column; gap: 10px; font-size: 11px; color: #A1A1A8">
+                  <div>Context<div style="height: 4px; border-radius: 2px; background: #2C2C30; margin-top: 4px"><div style="width: 61%; height: 4px; border-radius: 2px; background: #5AA9FF"></div></div></div>
+                  <div>5-hour limit<div style="height: 4px; border-radius: 2px; background: #2C2C30; margin-top: 4px"><div style="width: 38%; height: 4px; border-radius: 2px; background: #F2F2F4"></div></div></div>
+                  <div style="display: flex; justify-content: space-between"><span>Session cost</span><span style="font-family: 'JetBrains Mono', monospace; color: #F2F2F4">$1.24</span></div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isWeb}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-direction: column; gap: 10px; height: 100%">
+            <form onSubmit="{{goUrl}}" style="display: flex; gap: 6px; align-items: center">
+              <button type="button" aria-label="Back" style="width: 32px; height: 32px; border-radius: 8px; color: #A1A1A8">‹</button>
+              <button type="button" aria-label="Forward" style="width: 32px; height: 32px; border-radius: 8px; color: #6B6B72">›</button>
+              <button type="button" aria-label="Reload" style="width: 32px; height: 32px; border-radius: 8px; color: #A1A1A8">↻</button>
+              <label style="flex: 1; display: flex"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Address</span><input type="text" value="{{urlDraft}}" onChange="{{onUrlInput}}" style="flex: 1; height: 32px; border-radius: 8px; border: 0; background: #1F1F22; color: #F2F2F4; padding: 0 12px; font-size: 12px; outline: none"></label>
+              <button type="submit" style="height: 32px; padding: 0 14px; border-radius: 8px; background: #26262A; font-size: 12px">Go</button>
+            </form>
+            <div style="display: flex; gap: 6px">
+              <sc-for list="{{bookmarks}}" as="b" hint-placeholder-count="4">
+                <button onClick="{{b.pick}}" style="padding: 5px 10px; border-radius: 999px; font-size: 11px; background: {{b.bg}}; color: {{b.fg}}">{{b.label}}</button>
+              </sc-for>
+            </div>
+            <div style="flex: 1; border-radius: 14px; background: #F4F4F6; color: #1A1A1D; padding: 22px; display: flex; flex-direction: column; gap: 12px; overflow: hidden">
+              <div style="font-size: 11px; color: #6B6B72; font-family: 'JetBrains Mono', monospace">{{url}}</div>
+              <div style="font-size: 20px; font-weight: 700">{{pageTitle}}</div>
+              <div style="height: 10px; width: 92%; border-radius: 5px; background: #DADADF"></div>
+              <div style="height: 10px; width: 84%; border-radius: 5px; background: #DADADF"></div>
+              <div style="height: 10px; width: 88%; border-radius: 5px; background: #DADADF"></div>
+              <div style="display: flex; gap: 12px; margin-top: 6px"><div style="flex: 1; height: 110px; border-radius: 10px; background: #E6E6EA"></div><div style="flex: 1; height: 110px; border-radius: 10px; background: #E6E6EA"></div></div>
+              <div style="margin-top: auto; font-size: 11px; color: #6B6B72">[ Live WKWebView renders here · stays alive when the notch closes ]</div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isMirror}}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; gap: 14px; height: 100%">
+            <div style="flex: 1; border-radius: 18px; background: #1E2328; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #8E8E96; font-size: 13px">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"></rect><path d="M16 10l5-3v10l-5-3z"></path></svg>
+              {{mirrorText}}
+            </div>
+            <div style="width: 230px; display: flex; flex-direction: column; gap: 10px">
+              <button onClick="{{toggleMirror}}" style="padding: 12px; border-radius: 12px; background: #26262A; font-size: 13px; font-weight: 600">{{mirrorBtn}}</button>
+              <div style="padding: 12px; border-radius: 12px; background: #141416; font-size: 12px; color: #A1A1A8">Camera starts only while this page is open and stops when the notch closes, so the green light never lingers.</div>
+              <div style="padding: 12px; border-radius: 12px; background: #141416; font-size: 12px; display: flex; justify-content: space-between"><span>Flip horizontally</span><span style="color: #8E8E96">On</span></div>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-if value="{{isSettings}}" hint-placeholder-val="{{ false }}">
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; height: 100%">
+            <section aria-label="Modules" style="background: #141416; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 2px">
+              <div style="font-size: 13px; font-weight: 600; margin-bottom: 6px">Modules <span style="font-weight: 400; color: #8E8E96; font-size: 11px; margin-left: 4px">turning one off removes its tab and Home card</span></div>
+              <sc-for list="{{moduleRows}}" as="m" hint-placeholder-count="6">
+                <div style="display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-bottom: 1px solid #1F1F22">
+                  <span style="font-size: 11px; color: #6B6B72; width: 14px">{{m.side}}</span>
+                  <div style="flex: 1"><div style="font-size: 13px">{{m.label}}</div><div style="font-size: 11px; color: #8E8E96">{{m.desc}}</div></div>
+                  <button role="switch" aria-checked="{{m.on}}" aria-label="{{m.label}}" onClick="{{m.toggle}}" style="width: 40px; height: 24px; border-radius: 12px; position: relative; flex-shrink: 0; background: {{m.track}}; transition: background 0.2s">
+                    <span style="position: absolute; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; left: {{m.knob}}; transition: left 0.2s"></span>
+                  </button>
+                </div>
+              </sc-for>
+            </section>
+            <div style="display: flex; flex-direction: column; gap: 12px">
+              <section aria-label="Behavior" style="background: #141416; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 2px">
+                <div style="font-size: 13px; font-weight: 600; margin-bottom: 6px">Behavior</div>
+                <sc-for list="{{generalRows}}" as="m" hint-placeholder-count="4">
+                  <div style="display: flex; align-items: center; gap: 10px; padding: 7px 4px">
+                    <div style="flex: 1; font-size: 13px">{{m.label}}</div>
+                    <button role="switch" aria-checked="{{m.on}}" aria-label="{{m.label}}" onClick="{{m.toggle}}" style="width: 40px; height: 24px; border-radius: 12px; position: relative; flex-shrink: 0; background: {{m.track}}; transition: background 0.2s">
+                      <span style="position: absolute; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; left: {{m.knob}}; transition: left 0.2s"></span>
+                    </button>
+                  </div>
+                </sc-for>
+              </section>
+              <section aria-label="Live activity priority" style="background: #141416; border-radius: 18px; padding: 16px; flex: 1">
+                <div style="font-size: 13px; font-weight: 600; margin-bottom: 10px">Closed-notch priority</div>
+                <div style="display: flex; flex-direction: column; gap: 6px; font-size: 12px">
+                  <div style="display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; background: #1F1F22"><span style="color: #6B6B72; font-family: 'JetBrains Mono', monospace">1</span><span style="flex: 1">Agent needs permission</span><span style="width: 8px; height: 8px; border-radius: 50%; background: {{accent}}"></span></div>
+                  <div style="display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; background: #1F1F22"><span style="color: #6B6B72; font-family: 'JetBrains Mono', monospace">2</span><span style="flex: 1">Agent finished (4s)</span><span style="width: 8px; height: 8px; border-radius: 50%; background: #34C759"></span></div>
+                  <div style="display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; background: #1F1F22"><span style="color: #6B6B72; font-family: 'JetBrains Mono', monospace">3</span><span style="flex: 1">Pomodoro running</span><span style="width: 8px; height: 8px; border-radius: 50%; background: #FF7A45"></span></div>
+                  <div style="display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 8px; background: #1F1F22"><span style="color: #6B6B72; font-family: 'JetBrains Mono', monospace">4</span><span style="flex: 1">Now playing</span><span style="width: 8px; height: 8px; border-radius: 50%; background: #5AA9FF"></span></div>
+                </div>
+              </section>
+            </div>
+          </div>
+        </sc-if>
+      </div>
+    </sc-if>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#F5A623","options":["#F5A623","#FF7A45","#5AA9FF","#B48CFF"]},"startOpen":{"editor":"boolean","default":true},"simulateDrag":{"editor":"boolean","default":false},"$preview":{"width":1200,"height":640}}'>
+var TRACKS = [
+  { title: 'Night Drive', artist: 'Kavin Moss', a: '#3B2A5C', b: '#E2725B', c: '#F4C95D', len: 232 },
+  { title: 'Low Tide', artist: 'The Harbor Lights', a: '#1F3B4D', b: '#E9A23B', c: '#F4E4C1', len: 201 },
+  { title: 'Paper Planes at Dusk', artist: 'Odessa Vale', a: '#23402F', b: '#7FC8A9', c: '#F2F2F4', len: 265 },
+  { title: 'Static Bloom', artist: 'Juniper Fields', a: '#4A2333', b: '#F08A9A', c: '#2B1A22', len: 188 }
+];
+var MODULES = [
+  { id: 'media', label: 'Media', side: 'L', desc: 'Spotify, Apple Music, browser audio' },
+  { id: 'shelf', label: 'Shelf', side: 'L', desc: 'Temporary file tray and AirDrop' },
+  { id: 'tools', label: 'Tools', side: 'L', desc: 'Pomodoro, to-do, clipboard history' },
+  { id: 'agents', label: 'Agents', side: 'R', desc: 'Claude Code sessions via hooks' },
+  { id: 'web', label: 'Web', side: 'R', desc: 'Persistent mini browser' },
+  { id: 'mirror', label: 'Mirror', side: 'R', desc: 'Camera preview' }
+];
+var PHASES = [
+  { id: 'focus', label: 'Focus', secs: 1500 },
+  { id: 'short', label: 'Short break', secs: 300 },
+  { id: 'long', label: 'Long break', secs: 900 }
+];
+var SHELF = [
+  { name: 'notch-mock.png', ext: 'PNG', size: '2.1 MB', color: '#2B3A55' },
+  { name: 'hooks-spec.pdf', ext: 'PDF', size: '340 KB', color: '#55302B' },
+  { name: 'build-41.zip', ext: 'ZIP', size: '18 MB', color: '#2C2C30' },
+  { name: 'icon@2x.svg', ext: 'SVG', size: '12 KB', color: '#2F4A3A' },
+  { name: 'standup.m4a', ext: 'M4A', size: '4.4 MB', color: '#45305A' }
+];
+var CLIPS = [
+  { text: 'panel.level = .mainMenu + 3', code: true, tag: 'Xcode' },
+  { text: 'https://github.com/ungive/mediaremote-adapter', code: false, tag: 'Safari' },
+  { text: 'Screenshot 2026-10-27 at 6.12 PM', code: false, tag: 'Image' },
+  { text: 'Meet at 7 in the lobby', code: false, tag: 'Messages' },
+  { text: 'safeAreaInsets.top', code: true, tag: 'Xcode' }
+];
+var BOOKMARKS = [
+  { label: 'Apple Docs', url: 'https://developer.apple.com/documentation/appkit/nspanel', title: 'NSPanel | Apple Developer Documentation' },
+  { label: 'GitHub', url: 'https://github.com/notifications', title: 'Notifications' },
+  { label: 'Hacker News', url: 'https://news.ycombinator.com', title: 'Hacker News' },
+  { label: 'Weather', url: 'https://weather.gov', title: 'Cupertino, CA forecast' }
+];
+function fmt(s) { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+function sw(on) { return { track: on ? '#34C759' : '#3A3A40', knob: on ? '19px' : '3px' }; }
+
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      open: !(props && props.startOpen === false),
+      tab: 'home',
+      track: 0, playing: true, elapsed: 98, source: 'Spotify',
+      phase: 'focus', timerTotal: 1500, timerSecs: 942, timerRunning: true, sessionsDone: 1,
+      agentPending: true, doneUntil: 0, lastDecision: '',
+      todos: [
+        { text: 'Wire up NSPanel', done: true },
+        { text: 'Notch geometry + multi-display', done: true },
+        { text: 'MediaRemote adapter fallback', done: false },
+        { text: 'Shelf persistence + expiry', done: false },
+        { text: 'Hook installer for Claude Code', done: false }
+      ],
+      newTodo: '',
+      copied: -1,
+      shelf: SHELF.slice(), shelfMsg: '',
+      url: BOOKMARKS[0].url, urlDraft: BOOKMARKS[0].url, pageTitle: BOOKMARKS[0].title,
+      mirrorOn: false,
+      enabled: { media: true, shelf: true, tools: true, agents: true, web: true, mirror: true },
+      hoverOpen: false, hideFullscreen: true, launchLogin: true, allDisplays: false
+    };
+  }
+  componentDidMount() {
+    this._t = setInterval(() => {
+      const s = this.state; const u = { now: Date.now() };
+      if (s.timerRunning) {
+        if (s.timerSecs > 1) u.timerSecs = s.timerSecs - 1;
+        else { u.timerSecs = 0; u.timerRunning = false; if (s.phase === 'focus') u.sessionsDone = s.sessionsDone + 1; }
+      }
+      if (s.playing) {
+        const len = TRACKS[s.track].len;
+        if (s.elapsed + 1 >= len) { u.track = (s.track + 1) % TRACKS.length; u.elapsed = 0; } else u.elapsed = s.elapsed + 1;
+      }
+      this.setState(u);
+    }, 1000);
+  }
+  componentWillUnmount() { clearInterval(this._t); }
+
+  renderVals() {
+    const s = this.state, p = this.props || {};
+    const accent = p.accent ?? '#F5A623';
+    const en = s.enabled;
+    const now = Date.now();
+    const showDone = s.doneUntil > now;
+    const open = s.open && !p.simulateDrag;
+
+    let act = 'idle';
+    if (p.simulateDrag) act = 'drag';
+    else if (s.agentPending && en.agents) act = 'agent';
+    else if (showDone && en.agents) act = 'done';
+    else if (s.timerRunning && en.tools) act = 'timer';
+    else if (s.playing && en.media) act = 'music';
+    const closedW = { idle: '190px', music: '290px', timer: '300px', agent: '470px', done: '400px', drag: '460px' }[act];
+
+    const tab = (s.tab !== 'home' && s.tab !== 'settings' && !en[s.tab]) ? 'home' : s.tab;
+    const mkTab = (id, label) => {
+      const on = tab === id;
+      return { id: id, label: label, bg: on ? '#26262A' : 'transparent', fg: on ? '#FFFFFF' : '#A1A1A8', fw: on ? '600' : '400',
+        dot: id === 'agents' && s.agentPending, pick: () => this.setState({ tab: id }) };
+    };
+    const leftTabs = [mkTab('home', 'Home')].concat(MODULES.filter(m => m.side === 'L' && en[m.id]).map(m => mkTab(m.id, m.label)));
+    const rightTabs = MODULES.filter(m => m.side === 'R' && en[m.id]).map(m => mkTab(m.id, m.label));
+
+    const t = TRACKS[s.track];
+    const C = (r) => 2 * Math.PI * r;
+    const frac = s.timerTotal ? s.timerSecs / s.timerTotal : 0;
+    const phaseObj = PHASES.find(x => x.id === s.phase);
+
+    const apiStatus = s.agentPending
+      ? { status: 'Waiting for permission', color: accent, statusFg: '#C9A979', bg: '#1F1A12' }
+      : (s.lastDecision.indexOf('Denied') === 0
+        ? { status: 'Stopped — request denied', color: '#6B6B72', statusFg: '#A1A1A8', bg: '#121214' }
+        : { status: 'Running npm test', color: '#5AA9FF', statusFg: '#A1A1A8', bg: '#121214' });
+    const sessionsFull = [
+      Object.assign({ name: 'api-server', where: 'Terminal', age: '18m' }, apiStatus),
+      { name: 'notch-app', status: 'Edit · NotchGeometry.swift', color: '#5AA9FF', statusFg: '#A1A1A8', bg: '#121214', where: 'VS Code', age: '4m' },
+      { name: 'docs-site', status: 'Done · 6 files changed', color: '#34C759', statusFg: '#A1A1A8', bg: '#121214', where: 'Desktop', age: '12m' },
+      { name: 'scratch', status: 'Idle', color: '#3A3A40', statusFg: '#8E8E96', bg: '#0B0B0C', where: 'Terminal', age: '1h' }
+    ];
+    const sessions = sessionsFull.slice(1, 3).map(x => ({ name: x.name, status: x.status, color: x.color, age: x.age }));
+    if (!s.agentPending) sessions.unshift({ name: 'api-server', status: apiStatus.status, color: apiStatus.color, age: '18m' });
+
+    const decide = (msg, doneText) => this.setState({ agentPending: false, lastDecision: msg, doneUntil: doneText ? Date.now() + 4000 : 0, doneText: doneText || '' });
+
+    const doneTodos = s.todos.filter(x => x.done).length;
+
+    return {
+      accent: accent,
+      open: open, closed: !open,
+      panelW: open ? '840px' : closedW,
+      panelH: open ? 'auto' : (act === 'drag' ? '116px' : '32px'),
+      panelR: open ? '0 0 30px 30px' : (act === 'drag' ? '0 0 22px 22px' : '0 0 12px 12px'),
+      panelPad: open ? '0 20px 20px' : '0',
+      panelCursor: open ? 'default' : 'pointer',
+      panelClick: () => { if (!this.state.open) this.setState({ open: true }); },
+      hoverOpen: () => { if (this.state.hoverOpen && !this.state.open) this.setState({ open: true }); },
+      closePanel: () => this.setState({ open: false, mirrorOn: false }),
+
+      actMusic: act === 'music', actTimer: act === 'timer', actAgent: act === 'agent', actDone: act === 'done', actDrag: act === 'drag',
+      doneText: s.doneText || 'Allowed · running',
+
+      leftTabs: leftTabs, rightTabs: rightTabs,
+      gearBg: tab === 'settings' ? '#26262A' : 'transparent', gearFg: tab === 'settings' ? '#FFFFFF' : '#A1A1A8',
+      openSettings: () => this.setState({ tab: 'settings' }),
+      isHome: tab === 'home', isMedia: tab === 'media', isShelf: tab === 'shelf', isTools: tab === 'tools',
+      isAgents: tab === 'agents', isWeb: tab === 'web', isMirror: tab === 'mirror', isSettings: tab === 'settings',
+      mediaOn: en.media, toolsOn: en.tools, agentsOn: en.agents, shelfOn: en.shelf,
+
+      track: { title: t.title, artist: t.artist, a: t.a, b: t.b, c: t.c, src: s.source },
+      playing: s.playing, paused: !s.playing, playLabel: s.playing ? 'Pause' : 'Play',
+      progressPct: (s.elapsed / t.len * 100).toFixed(1) + '%',
+      elapsedStr: fmt(s.elapsed), remainStr: '-' + fmt(t.len - s.elapsed),
+      togglePlay: () => this.setState({ playing: !this.state.playing }),
+      nextTrack: () => this.setState({ track: (this.state.track + 1) % TRACKS.length, elapsed: 0 }),
+      prevTrack: () => this.setState(this.state.elapsed > 3 ? { elapsed: 0 } : { track: (this.state.track + TRACKS.length - 1) % TRACKS.length, elapsed: 0 }),
+      sources: ['Spotify', 'Apple Music', 'Browser'].map(x => ({ label: x, bg: s.source === x ? '#F2F2F4' : '#26262A', fg: s.source === x ? '#000000' : '#C9CBD1', pick: () => this.setState({ source: x }) })),
+      queue: [1, 2, 3].map(i => { const idx = (s.track + i) % TRACKS.length; const q = TRACKS[idx];
+        return { title: q.title, artist: q.artist, b: q.b, bg: '#1A1A1D', pick: () => this.setState({ track: idx, elapsed: 0, playing: true }) }; }),
+
+      timeStr: fmt(s.timerSecs),
+      timerBtn: s.timerRunning ? 'Pause' : (s.timerSecs === 0 ? 'Restart' : 'Start'),
+      toggleTimer: () => { const st = this.state; if (st.timerSecs === 0) this.setState({ timerSecs: st.timerTotal, timerRunning: true }); else this.setState({ timerRunning: !st.timerRunning }); },
+      resetTimer: () => this.setState({ timerSecs: this.state.timerTotal, timerRunning: false }),
+      phaseLabel: phaseObj.label.toUpperCase() + ' · ' + (s.sessionsDone + 1) + ' of 4',
+      sessionsLabel: s.sessionsDone + ' focus sessions today',
+      smallRingOffset: (C(9) * (1 - frac)).toFixed(1),
+      homeRingOffset: (C(42) * (1 - frac)).toFixed(1),
+      bigRingOffset: (C(76) * (1 - frac)).toFixed(1),
+      phases: PHASES.map(ph => ({ label: ph.label, bg: s.phase === ph.id ? '#26262A' : 'transparent', fg: s.phase === ph.id ? '#FFFFFF' : '#8E8E96',
+        pick: () => this.setState({ phase: ph.id, timerTotal: ph.secs, timerSecs: ph.secs, timerRunning: false }) })),
+
+      todos: s.todos.map((x, i) => ({ text: x.text, done: x.done,
+        border: x.done ? '0' : '1.5px solid #5A5A62', boxBg: x.done ? accent : 'transparent',
+        fg: x.done ? '#8E8E96' : '#F2F2F4', deco: x.done ? 'line-through' : 'none',
+        toggle: () => this.setState({ todos: this.state.todos.map((y, j) => j === i ? { text: y.text, done: !y.done } : y) }) })),
+      todoCount: doneTodos + ' of ' + s.todos.length + ' done',
+      newTodo: s.newTodo,
+      onTodoInput: (e) => this.setState({ newTodo: e.target.value }),
+      addTodo: (e) => { e.preventDefault(); const v = this.state.newTodo.trim(); if (!v) return; this.setState({ todos: this.state.todos.concat([{ text: v, done: false }]), newTodo: '' }); },
+
+      clips: CLIPS.map((c, i) => ({ text: c.text, font: c.code ? "'JetBrains Mono', monospace" : 'inherit',
+        tag: s.copied === i ? 'Copied' : c.tag, tagFg: s.copied === i ? '#34C759' : '#6B6B72', bg: s.copied === i ? '#16241A' : '#1A1A1D',
+        copy: () => { this.setState({ copied: i }); setTimeout(() => { if (this.state.copied === i) this.setState({ copied: -1 }); }, 1500); } })),
+
+      agentPending: s.agentPending && en.agents, noPending: !s.agentPending,
+      lastDecision: s.lastDecision || 'All sessions are running on their own',
+      allowAgent: () => decide('Allowed npm test once', 'Allowed · running npm test'),
+      alwaysAgent: () => decide('Always allow npm test — saved to project settings', 'Always allowed · running'),
+      denyAgent: () => decide('Denied npm test', ''),
+      replayAgent: () => this.setState({ agentPending: true, lastDecision: '' }),
+      sessions: sessions, sessionsFull: sessionsFull,
+
+      shelf: s.shelf.map((f, i) => ({ name: f.name, ext: f.ext, size: f.size, color: f.color,
+        remove: () => this.setState({ shelf: this.state.shelf.filter((_, j) => j !== i) }) })),
+      shelfPreview: s.shelf.slice(0, 3).map(f => ({ name: f.name, color: f.color })),
+      shelfCount: s.shelf.length + (s.shelf.length === 1 ? ' item' : ' items'),
+      shelfEmpty: s.shelf.length === 0,
+      shelfMsg: s.shelfMsg,
+      airdropAll: () => { const n = this.state.shelf.length; this.setState({ shelfMsg: n ? 'AirDrop sheet opened for ' + n + ' items' : 'Nothing to share' }); setTimeout(() => this.setState({ shelfMsg: '' }), 2500); },
+      clearShelf: () => this.setState({ shelf: [] }),
+      restoreShelf: () => this.setState({ shelf: SHELF.slice() }),
+
+      url: s.url, urlDraft: s.urlDraft, pageTitle: s.pageTitle,
+      onUrlInput: (e) => this.setState({ urlDraft: e.target.value }),
+      goUrl: (e) => { e.preventDefault(); let v = this.state.urlDraft.trim(); if (!v) return;
+        if (v.indexOf('.') < 0 || v.indexOf(' ') >= 0) { v = 'https://duckduckgo.com/?q=' + encodeURIComponent(v); }
+        else if (v.indexOf('://') < 0) v = 'https://' + v;
+        this.setState({ url: v, urlDraft: v, pageTitle: v.replace(/^https?:\/\//, '').split('/')[0] }); },
+      bookmarks: BOOKMARKS.map(b => ({ label: b.label, bg: s.url === b.url ? '#F2F2F4' : '#1F1F22', fg: s.url === b.url ? '#000000' : '#C9CBD1',
+        pick: () => this.setState({ url: b.url, urlDraft: b.url, pageTitle: b.title }) })),
+
+      mirrorText: s.mirrorOn ? '[ Live camera preview ]' : 'Camera is off',
+      mirrorBtn: s.mirrorOn ? 'Stop camera' : 'Start camera',
+      toggleMirror: () => this.setState({ mirrorOn: !this.state.mirrorOn }),
+
+      moduleRows: MODULES.map(m => Object.assign({ label: m.label, desc: m.desc, side: m.side, on: en[m.id],
+        toggle: () => { const e2 = Object.assign({}, this.state.enabled); e2[m.id] = !e2[m.id]; this.setState({ enabled: e2 }); } }, sw(en[m.id]))),
+      generalRows: [
+        ['hoverOpen', 'Open on hover (otherwise click)'],
+        ['hideFullscreen', 'Hide over full-screen apps'],
+        ['allDisplays', 'Show on external displays'],
+        ['launchLogin', 'Launch at login']
+      ].map(g => Object.assign({ label: g[1], on: s[g[0]], toggle: () => { const u = {}; u[g[0]] = !this.state[g[0]]; this.setState(u); } }, sw(s[g[0]])))
+    };
+  }
+}
+</script>
+</body>
+</html>
