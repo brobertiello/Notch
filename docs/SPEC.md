@@ -85,7 +85,7 @@
 ## 3. Global behavior
 - Multi-display: one panel per screen that has a notch; on notchless screens draw a virtual notch only if "Show on external displays" is on.
 - Full-screen apps: hide by default.
-- Keyboard: Esc closes; ⌘1–⌘8 switch tabs while open; global shortcut to toggle the panel (default ⌥Space, configurable).
+- Keyboard: Esc closes; ⌘1–⌘8 switch tabs while open; global shortcut to toggle the panel (default Fn+Space — changed from ⌥Space, which the owner uses elsewhere; configurable in M9).
 - Accessibility: every control is a real button with a label; all text ≥ 4.5:1 on its background.
 
 ## 4. Data shown in the mockups

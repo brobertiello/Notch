@@ -33,7 +33,7 @@ no constraints) also owns the hover `NSTrackingArea`.
 **Esc and ⌘1–⌘8 use Carbon `RegisterEventHotKey`, registered only while the panel is open.** The
 panel never becomes key, so it can't receive key events, and a global `NSEvent` key monitor would
 need Accessibility/Input Monitoring. Carbon hot keys need no permission. Side effect: while the
-panel is open, Esc and ⌘1–⌘8 are consumed by Notch instead of the front app. ⌥Space (toggle) is
+panel is open, Esc and ⌘1–⌘8 are consumed by Notch instead of the front app. The toggle shortcut is
 registered the same way, permanently; making it configurable is M9.
 
 **Click-outside uses a global `NSEvent` mouse-down monitor while open.** Mouse monitors need no
@@ -175,3 +175,18 @@ change; script output uses ASCII unit/record separators (titles may contain tabs
 
 Accepted: NSAppleScript runs on one serial background queue (never concurrently) rather than the
 main thread, so a slow player or an open Automation prompt can't block the UI.
+
+**Toggle shortcut is Fn+Space (owner request; ⌥Space is taken).** Carbon's `RegisterEventHotKey`
+accepts the Fn bit (`1 << 17`) without any permission. If it ever misfires (fires on plain Space or
+not at all), the fallback is a keyboard event tap, which needs Accessibility permission.
+
+**M3 live verification (2026-10-27).**
+- Spotify: metadata, artwork on skip, play/pause/next/previous, ears/peek/Home/Media page. ✔
+- YouTube in Chrome: reported as `com.google.Chrome` with title, channel as artist, duration and a
+  small thumbnail as artwork; pause/play via MediaRemote reach Chrome; Browser chip selected. ✔
+- Apple Music: tested with the free "Apple Music 1" radio station (owner has no subscription):
+  song title/artist/art and the Apple Music chip show correctly; no duration (live stream), "Nothing
+  queued". The Automation prompt appears on first Up next lookup, as designed. **Unverified:** Up next
+  rows and click-to-play from Up next (need a playlist in the Music library) and skipping in Music.
+- Note: with ad-hoc signing, TCC permissions (Automation now, Accessibility in M6) are tied to the
+  build's code hash and are re-prompted after every rebuild until a stable signing identity is set up.

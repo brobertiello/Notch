@@ -23,7 +23,7 @@ final class StatusItemController: NSObject {
         }
 
         let menu = NSMenu()
-        menu.addItem(item("Open Notch", #selector(openNotch), key: " ", modifiers: .option))
+        menu.addItem(item("Open Notch", #selector(openNotch), key: " ", modifiers: .function))
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
         #if DEBUG
         menu.addItem(.separator())

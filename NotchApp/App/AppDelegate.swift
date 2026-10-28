@@ -1,4 +1,5 @@
 import AppKit
+import os
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -31,10 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             activityCenter: activityCenter
         )
 
-        // ⌥Space toggles the panel (configurable in M9).
-        toggleHotKey = HotKeyCenter.shared.register(keyCode: HotKeyCenter.Key.space, modifiers: HotKeyCenter.Modifier.option) { [weak self] in
+        // Fn+Space toggles the panel (configurable in M9).
+        toggleHotKey = HotKeyCenter.shared.register(keyCode: HotKeyCenter.Key.space, modifiers: HotKeyCenter.Modifier.function) { [weak self] in
             self?.screenManager.toggle()
         }
+        if toggleHotKey == nil { Logger.app.error("Fn+Space is already taken; the toggle shortcut is unavailable") }
 
         #if DEBUG
         debugControl = DebugControl(screenManager: screenManager, registry: registry, activityCenter: activityCenter)

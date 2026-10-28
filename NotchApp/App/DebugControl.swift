@@ -6,7 +6,8 @@ import os
 /// (`scripts/notch-debug.swift <command>`), e.g. to screenshot states without clicking.
 ///
 /// Commands: open, close, toggle, peek, tab:<moduleID>, enable:<moduleID>, disable:<moduleID>,
-/// simulate:<0-3> (LiveActivity.Kind raw value), clear.
+/// simulate:<0-3> (LiveActivity.Kind raw value), clear,
+/// media:<toggle|next|previous|spotify|music|upnext|play-upnext-1…3>.
 @MainActor
 final class DebugControl {
     static let notificationName = Notification.Name("com.brobertiello.notch.debug")
@@ -25,6 +26,24 @@ final class DebugControl {
         }
     }
 
+    private func runMedia(_ action: String, registry: ModuleRegistry) {
+        guard let media = (registry.module(.media) as? MediaModule)?.controller else { return }
+        switch action {
+        case "toggle": media.togglePlayPause()
+        case "next": media.next()
+        case "previous": media.previous()
+        case "spotify": media.select(.spotify)
+        case "music": media.select(.appleMusic)
+        case "upnext": media.refreshUpNext()
+        case let other where other.hasPrefix("play-upnext-"):
+            if let index = Int(other.dropFirst("play-upnext-".count)), media.upNext.indices.contains(index - 1) {
+                media.play(media.upNext[index - 1])
+            }
+        default: break
+        }
+        Logger.app.debug("media \(action): \(media.nowPlaying?.title ?? "nothing") playing=\(media.isPlaying) backend=\(media.backend.rawValue) upNext=\(media.upNext.map(\.title))")
+    }
+
     private func run(_ command: String, screenManager: ScreenManager, registry: ModuleRegistry) {
         let parts = command.split(separator: ":", maxSplits: 1).map(String.init)
         let argument = parts.count > 1 ? parts[1] : ""
@@ -38,6 +57,7 @@ final class DebugControl {
         case "disable": ModuleID(rawValue: argument).map { registry.setEnabled($0, false) }
         case "simulate": Int(argument).flatMap(LiveActivity.Kind.init(rawValue:)).map(debugActivities.simulate)
         case "clear": debugActivities.clear()
+        case "media": runMedia(argument, registry: registry)
         default: Logger.app.error("Unknown debug command: \(command)")
         }
     }
