@@ -61,6 +61,7 @@ struct MirrorPage: View {
         case .starting: "Starting camera…"
         case .denied: "Camera access is off — allow it in System Settings › Privacy & Security › Camera"
         case .unavailable: "No camera found"
+        case .failed: "The camera stopped unexpectedly — press Start to try again"
         }
     }
 

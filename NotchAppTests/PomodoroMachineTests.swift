@@ -505,3 +505,102 @@ struct PomodoroEquatableTests {
         #expect(cycled != fresh)
     }
 }
+
+// MARK: - Custom lengths and adjusting
+
+@Suite("PomodoroMachine custom length and adjust")
+struct PomodoroCustomLengthTests {
+
+    @Test("A typed length replaces the run; Reset keeps it; a preset chip clears it")
+    func customLength() {
+        var m = PomodoroMachine()
+        m.setDuration(45 * 60, at: t0)
+        #expect(m.duration == 45 * 60)
+        #expect(m.isCustomDuration)
+        #expect(m.remaining(at: t0) == 45 * 60)
+        #expect(!m.isRunning)
+        m.start(at: t0)
+        m.pause(at: at(600))
+        m.reset()
+        #expect(m.remaining(at: at(600)) == 45 * 60)
+        m.select(.focus)
+        #expect(!m.isCustomDuration)
+        #expect(m.remaining(at: t0) == focus)
+    }
+
+    @Test("Setting a length while running keeps it running from the new length")
+    func customWhileRunning() {
+        var m = PomodoroMachine()
+        m.start(at: t0)
+        m.setDuration(10 * 60, at: at(300))
+        #expect(m.isRunning)
+        #expect(m.remaining(at: at(300)) == 10 * 60)
+        #expect(m.completeIfDue(at: at(300 + 10 * 60)) == .focus)
+    }
+
+    @Test("Lengths are clamped to 1 minute … 3 hours")
+    func clamped() {
+        var m = PomodoroMachine()
+        m.setDuration(0, at: t0)
+        #expect(m.duration == PomodoroMachine.minimumDuration)
+        m.setDuration(10 * 3600, at: t0)
+        #expect(m.duration == PomodoroMachine.maximumDuration)
+    }
+
+    @Test("Adjusting a running timer moves the end and keeps the time already spent")
+    func adjustRunning() {
+        var m = PomodoroMachine()
+        m.start(at: t0)
+        m.adjust(by: 60, at: at(300))                     // 20 min left → 21
+        #expect(m.remaining(at: at(300)) == 21 * 60)
+        #expect(m.duration == 26 * 60)
+        #expect(m.fractionRemaining(at: at(300)) == 21.0 / 26)
+        m.adjust(by: -120, at: at(300))
+        #expect(m.remaining(at: at(300)) == 19 * 60)
+        #expect(m.isRunning)
+    }
+
+    @Test("Adjusting a stopped timer changes its length; a fresh one still says Start")
+    func adjustStopped() {
+        var m = PomodoroMachine()
+        m.adjust(by: 60, at: t0)
+        #expect(m.remaining(at: t0) == 26 * 60)
+        #expect(m.duration == 26 * 60)
+        #expect(!m.isRunning)
+        #expect(PomodoroText.toggleTitle(m) == "Start")
+    }
+
+    @Test("Taking time off never goes below a minute, or below what's left when that's less")
+    func adjustFloor() {
+        var m = PomodoroMachine()
+        m.start(at: t0)
+        m.adjust(by: -60 * 60, at: t0)
+        #expect(m.remaining(at: t0) == 60)
+        m.adjust(by: -60, at: at(30))                     // 30 s left: unchanged
+        #expect(m.remaining(at: at(30)) == 30)
+    }
+
+    @Test("The next phase starts at its preset length again")
+    func nextPhaseIsPreset() {
+        var m = PomodoroMachine()
+        m.setDuration(50 * 60, at: t0)
+        m.start(at: t0)
+        #expect(m.completeIfDue(at: at(50 * 60)) == .focus)
+        #expect(m.phase == .shortBreak)
+        #expect(m.duration == shortBreak)
+        #expect(!m.isCustomDuration)
+    }
+
+    @Test("Timers saved before custom lengths decode with the preset length")
+    func decodesOldSaves() throws {
+        let old = #"{"phase":"shortBreak","pausedRemaining":120,"focusInCycle":2}"#
+        let m = try JSONDecoder().decode(PomodoroMachine.self, from: Data(old.utf8))
+        #expect(m.duration == shortBreak)
+        #expect(m.remaining(at: t0) == 120)
+        #expect(m.cyclePosition == 3)
+        var custom = PomodoroMachine()
+        custom.setDuration(40 * 60, at: t0)
+        let roundTrip = try JSONDecoder().decode(PomodoroMachine.self, from: JSONEncoder().encode(custom))
+        #expect(roundTrip == custom)
+    }
+}

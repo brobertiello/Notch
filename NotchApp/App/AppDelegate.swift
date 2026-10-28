@@ -44,8 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.registerToggleShortcut()
         }
 
-        settingsObserver = NotificationCenter.default.addObserver(forName: NotchCommands.settingsWindow, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.showSettingsWindow() }
+        settingsObserver = NotificationCenter.default.addObserver(forName: NotchCommands.settingsWindow, object: nil, queue: .main) { [weak self] note in
+            let module = (note.userInfo?["module"] as? String).flatMap(ModuleID.init(rawValue:))
+            MainActor.assumeIsolated { self?.showSettingsWindow(section: module.map(SettingsSection.module)) }
         }
 
         #if DEBUG
@@ -84,11 +85,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The full Settings window (SPEC M9), from the status menu or the in-panel Settings page.
-    func showSettingsWindow() {
+    func showSettingsWindow(section: SettingsSection? = nil) {
         screenManager.closeAll()
         let controller = settingsWindow ?? SettingsWindowController(settings: settings, registry: registry)
         settingsWindow = controller
-        controller.show()
+        controller.show(section: section)
     }
 
     func applicationWillTerminate(_ notification: Notification) {

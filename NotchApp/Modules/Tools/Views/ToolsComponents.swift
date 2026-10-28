@@ -70,7 +70,7 @@ enum PomodoroText {
     /// "Pause" while running, "Start" when stopped at the phase's full duration, else "Resume".
     static func toggleTitle(_ machine: PomodoroMachine) -> String {
         if machine.isRunning { return "Pause" }
-        return machine.remaining(at: .now) < machine.phase.duration ? "Resume" : "Start"
+        return machine.remaining(at: .now) < machine.duration ? "Resume" : "Start"
     }
 
     /// "FOCUS · 2 OF 4" for focus, "SHORT BREAK" / "LONG BREAK" otherwise.

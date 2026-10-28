@@ -458,3 +458,32 @@ out. No polling; window bounds need no screen-recording permission.
 - Not done (documented): web file upload/JS alerts/downloads; driving the camera from the
   controller's mode instead of the page's onDisappear (accepting a camera permission prompt closes
   the panel, so the user presses Start again).
+
+## 2026-10-27 — Mirror fix: black preview
+
+The Mirror preview stayed black on macOS 26: the preview layer was created in the view after the
+session had started, and attaching it to a running session fails in CoreMediaIO (runtime error
+-11800 / -67520, "CMIOGraphConnectNodeInput … video input sync"). The preview layer is now created
+together with the session (`CameraController.SessionBox`) so it is connected before `startRunning`;
+the view only hosts it. Session runtime errors are logged and shown on the page ("The camera
+stopped unexpectedly — press Start to try again") instead of a silent black box. Verified live:
+preview runs, Start works again after closing, and closing the notch stops the session within ~0.5 s.
+Ad-hoc signing makes macOS ask for camera permission again after each rebuild.
+
+## 2026-10-27 — Settings page fit, Pomodoro custom lengths
+
+**Settings page overflowed the panel.** The prototype's right column holds only Behavior and the
+priority list; M7's Claude Code hooks row and M9's "More Settings…" button pushed it ~60 pt past
+the page height. Both moved to the bottom of the Modules card, which had room. The in-panel hooks
+row no longer expands its install preview (it couldn't fit): "Review & install…" opens the
+Settings window on the Agents pane (`NotchCommands.openSettingsWindow(module:)`), which shows the
+same diff. Remove still works in place.
+
+**Pomodoro (owner request): icon chips, custom length, adjust while running.** Chips show an icon
+and minutes (brain 25m, cup 5m, sofa 15m) instead of words; VoiceOver and tooltips keep the
+names. A fourth chip is a minutes field: click, type, Return sets the current run to that length
+(1 min … 3 h; a running timer keeps running from the new length). −/+ beside the ring move the
+end by a minute, running or paused; time already spent stays spent, and it never leaves less than
+a minute. Custom/adjusted lengths last for that run only — the next phase starts at its preset.
+`PomodoroMachine` gained `duration` (decoded as the preset for timers saved before this).
+Owner check: typing in the minutes field (needs a real click for focus-on-demand).

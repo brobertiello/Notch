@@ -10,7 +10,8 @@ import os
 @MainActor
 @Observable
 final class CameraController {
-    enum State: Equatable, Sendable { case off, starting, running, denied, unavailable }
+    /// `failed`: the camera was found but stopped with an error (shown with a retry hint).
+    enum State: Equatable, Sendable { case off, starting, running, denied, unavailable, failed }
 
     private(set) var state: State = .off
     var mirrored: Bool {
@@ -23,12 +24,21 @@ final class CameraController {
     private static let mirroredKey = "mirrorFlipped"
 
     /// AVCaptureSession isn't Sendable; it's only touched on `queue` (and read by the preview layer).
+    /// The preview layer is created with the session, so it's connected before the session starts:
+    /// attaching it to an already-running session fails on macOS 26 (runtime error -11800, black preview).
     final class SessionBox: @unchecked Sendable {
         let session = AVCaptureSession()
         let queue = DispatchQueue(label: "com.brobertiello.notch.camera")
+        let previewLayer: AVCaptureVideoPreviewLayer
+
+        init() {
+            previewLayer = AVCaptureVideoPreviewLayer(session: session)
+            previewLayer.videoGravity = .resizeAspectFill
+        }
     }
 
     @ObservationIgnored private var sleepObservers: [NSObjectProtocol] = []
+    @ObservationIgnored private var errorObserver: NSObjectProtocol?
 
     init() {
         mirrored = UserDefaults.standard.object(forKey: Self.mirroredKey) as? Bool ?? true
@@ -76,6 +86,8 @@ final class CameraController {
     /// Module disabled: stop and release the session entirely.
     func tearDown() {
         stop()
+        if let errorObserver { NotificationCenter.default.removeObserver(errorObserver) }
+        errorObserver = nil
         if let box {
             box.queue.async {
                 box.session.inputs.forEach(box.session.removeInput)
@@ -85,7 +97,7 @@ final class CameraController {
     }
 
     private func run() {
-        let box = box ?? SessionBox()
+        let box = box ?? makeBox()
         self.box = box
         state = .starting
         box.queue.async {
@@ -99,13 +111,27 @@ final class CameraController {
                     } else if !wantsRunning {
                         // Stopped while starting.
                         box.queue.async { box.session.stopRunning() }
-                        state = .off
+                        if state != .failed { state = .off }
                     } else {
                         state = .running
                     }
                 }
             }
         }
+    }
+
+    private func makeBox() -> SessionBox {
+        let box = SessionBox()
+        errorObserver = NotificationCenter.default.addObserver(forName: AVCaptureSession.runtimeErrorNotification, object: box.session, queue: .main) { [weak self] note in
+            let error = note.userInfo?[AVCaptureSessionErrorKey] as? NSError
+            Logger.app.error("Camera stopped: \(error?.localizedDescription ?? "unknown error", privacy: .public) (\(error?.code ?? 0))")
+            MainActor.assumeIsolated {
+                guard let self, self.wantsRunning else { return }
+                self.stop()
+                self.state = .failed
+            }
+        }
+        return box
     }
 
     /// Adds the default camera once. Runs on the session queue.
@@ -124,32 +150,45 @@ final class CameraController {
     }
 }
 
-/// Live preview via AVCaptureVideoPreviewLayer, mirrored like a mirror by default.
+/// Live preview: hosts the session's preview layer, sized to the view. Mirrored like a mirror by default.
 struct CameraPreview: NSViewRepresentable {
     let camera: CameraController
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
+    final class PreviewView: NSView {
+        override func layout() {
+            super.layout()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer?.sublayers?.forEach { $0.frame = bounds }
+            CATransaction.commit()
+        }
+    }
+
+    func makeNSView(context: Context) -> PreviewView {
+        let view = PreviewView()
         view.wantsLayer = true
         return view
     }
 
-    func updateNSView(_ view: NSView, context: Context) {
-        guard let session = camera.box?.session else {
+    func updateNSView(_ view: PreviewView, context: Context) {
+        guard let preview = camera.box?.previewLayer else {
             view.layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
             return
         }
-        let preview = (view.layer?.sublayers?.first as? AVCaptureVideoPreviewLayer) ?? {
-            let layer = AVCaptureVideoPreviewLayer(session: session)
-            layer.videoGravity = .resizeAspectFill
-            layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
-            layer.frame = view.bounds
-            view.layer?.addSublayer(layer)
-            return layer
-        }()
+        if preview.superlayer !== view.layer {
+            preview.removeFromSuperlayer()
+            preview.frame = view.bounds
+            view.layer?.addSublayer(preview)
+            view.needsLayout = true
+        }
         if let connection = preview.connection, connection.isVideoMirroringSupported {
             connection.automaticallyAdjustsVideoMirroring = false
             connection.isVideoMirrored = camera.mirrored
         }
+    }
+
+    static func dismantleNSView(_ view: PreviewView, coordinator: ()) {
+        // Keep the layer connected to the session; just take it out of this view.
+        view.layer?.sublayers?.forEach { $0.removeFromSuperlayer() }
     }
 }

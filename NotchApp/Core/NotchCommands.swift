@@ -9,8 +9,10 @@ enum NotchCommands {
     static let close = Notification.Name("NotchCommands.close")
     static let settingsWindow = Notification.Name("NotchCommands.settingsWindow")
 
-    static func openSettingsWindow() {
-        NotificationCenter.default.post(name: settingsWindow, object: nil)
+    /// `module`: open the window on that module's pane.
+    static func openSettingsWindow(module: ModuleID? = nil) {
+        NotificationCenter.default.post(name: settingsWindow, object: nil,
+                                        userInfo: module.map { ["module": $0.rawValue] })
     }
 
     static func open(_ tab: ModuleID) {

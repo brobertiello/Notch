@@ -12,6 +12,7 @@ import UserNotifications
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
     let permissions = PermissionsStatus()
+    private let navigation = SettingsNavigation()
     /// Gets focus back when the window closes (Notch is an accessory app with no other windows).
     private var previousApp: NSRunningApplication?
 
@@ -22,13 +23,14 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window.title = "Notch Settings"
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 640, height: 440)
-        window.contentViewController = NSHostingController(rootView: SettingsView(settings: settings, registry: registry, permissions: permissions))
+        window.contentViewController = NSHostingController(rootView: SettingsView(settings: settings, registry: registry, permissions: permissions, navigation: navigation))
         window.delegate = self
         window.collectionBehavior = [.moveToActiveSpace]
         window.center()
     }
 
-    func show() {
+    func show(section: SettingsSection? = nil) {
+        if let section { navigation.selection = section }
         let front = NSWorkspace.shared.frontmostApplication
         if front?.processIdentifier != getpid() { previousApp = front }
         permissions.refresh()

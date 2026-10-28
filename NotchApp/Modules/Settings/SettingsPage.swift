@@ -15,6 +15,15 @@ struct SettingsPage: View {
                                    isOn: Binding(get: { registry.isEnabled(module.id) },
                                                  set: { registry.setEnabled(module.id, $0) }))
                     }
+                    // Not in the prototype; kept here so the right column fits the page height.
+                    if let agents = registry.module(.agents) as? AgentsModule, registry.isEnabled(.agents) {
+                        AgentHooksSettings(module: agents)
+                    }
+                    Spacer(minLength: Theme.Spacing.sm)
+                    Button("More Settings…") { NotchCommands.openSettingsWindow() }
+                        .buttonStyle(PeekButtonStyle())
+                        .accessibilityHint("Opens the full Settings window")
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
 
@@ -27,22 +36,13 @@ struct SettingsPage: View {
                         SettingRow(title: "Show on external displays", isOn: $settings.showOnExternalDisplays)
                         SettingRow(title: "Launch at login",
                                    isOn: Binding(get: { settings.launchAtLogin }, set: { settings.setLaunchAtLogin($0) }))
-                        if let agents = registry.module(.agents) as? AgentsModule, registry.isEnabled(.agents) {
-                            AgentHooksSettings(module: agents)
-                        }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
 
                 Card {
                     VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-                        HStack {
-                            SectionTitle(title: "Closed-notch priority")
-                            Spacer(minLength: 0)
-                            Button("More Settings…") { NotchCommands.openSettingsWindow() }
-                                .buttonStyle(PeekButtonStyle())
-                                .accessibilityHint("Opens the full Settings window")
-                        }
+                        SectionTitle(title: "Closed-notch priority")
                         ForEach(Array(LiveActivity.Kind.allCases.enumerated()), id: \.element) { index, kind in
                             PriorityRow(rank: index + 1, kind: kind)
                         }

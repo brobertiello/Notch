@@ -6,8 +6,12 @@ struct SettingsView: View {
     let settings: SettingsStore
     let registry: ModuleRegistry
     let permissions: PermissionsStatus
+    @Bindable var navigation: SettingsNavigation
 
-    @State private var selection: SettingsSection? = .general
+    private var selection: SettingsSection? {
+        get { navigation.selection }
+        nonmutating set { navigation.selection = newValue }
+    }
 
     /// Modules with their own pane, in registration order; Home first (it's always enabled).
     private var modulePanes: [any NotchModule] {
@@ -16,7 +20,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection) {
+            List(selection: $navigation.selection) {
                 Section {
                     sidebarRow(.general)
                     sidebarRow(.pages)
@@ -89,6 +93,13 @@ struct SettingsView: View {
             ContentUnavailableView("No settings", systemImage: "slider.horizontal.3")
         }
     }
+}
+
+/// The window's selected pane; the controller sets it to open on a given pane.
+@MainActor
+@Observable
+final class SettingsNavigation {
+    var selection: SettingsSection? = .general
 }
 
 enum SettingsSection: Hashable {

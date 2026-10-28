@@ -298,6 +298,10 @@ enum Theme {
         static let pomodoroButtonPaddingH: CGFloat = 22
         static let pomodoroButtonGap: CGFloat = 8
         static let pomodoroHomeButtonPaddingH: CGFloat = 14
+        /// −/+ buttons beside the Tools page ring; the custom-minutes field in the chip row.
+        static let pomodoroAdjustButton: CGFloat = 28
+        static let pomodoroCustomFieldWidth: CGFloat = 30
+        static let pomodoroChipIconGap: CGFloat = 3
 
         static let todoCheckbox: CGFloat = 16
         static let todoCheckboxBorder: CGFloat = 1.5

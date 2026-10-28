@@ -81,6 +81,22 @@ final class PomodoroTimer {
         persist()
     }
 
+    /// Custom length in minutes (the Tools page field).
+    func setDuration(minutes: Int) {
+        settleIfDue()
+        machine.setDuration(TimeInterval(minutes) * 60, at: now())
+        scheduleCompletion()
+        persist()
+    }
+
+    /// −/+ buttons.
+    func adjust(by delta: TimeInterval) {
+        guard !settleIfDue() else { return }
+        machine.adjust(by: delta, at: now())
+        scheduleCompletion()
+        persist()
+    }
+
     private func persist() {
         if let data = try? JSONEncoder().encode(machine) { defaults.set(data, forKey: Key.machine) }
     }

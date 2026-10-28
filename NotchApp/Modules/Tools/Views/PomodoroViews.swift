@@ -1,31 +1,38 @@
 import SwiftUI
 
-/// Tools page Pomodoro column (SPEC §2.2): phase chips, 170 pt ring with the countdown and
-/// today's focus count, Start/Pause + Reset.
+/// Tools page Pomodoro column (SPEC §2.2): preset chips (icon + minutes) and a custom-minutes
+/// field, 170 pt ring with the countdown and today's focus count between −/+ minute buttons,
+/// Start/Pause + Reset.
 struct PomodoroPanel: View {
     let timer: PomodoroTimer
+
+    @State private var customMinutes = ""
 
     var body: some View {
         Card {
             VStack(spacing: 0) {
                 phaseChips
-                PomodoroClock(machine: timer.machine) { date in
-                    ZStack {
-                        PomodoroRing(fraction: timer.machine.fractionRemaining(at: date),
-                                     diameter: Theme.Size.pomodoroRingPage,
-                                     lineWidth: Theme.Size.pomodoroRingPageStroke)
-                        VStack(spacing: 0) {
-                            Text(PomodoroText.clock(timer.machine.remaining(at: date)))
-                                .font(Theme.Fonts.timerLarge)
-                                .monospacedDigit()
-                            Text(PomodoroText.sessionsToday(timer.focusSessionsToday))
-                                .font(Theme.Fonts.caption)
-                                .foregroundStyle(Theme.Colors.textTertiary)
+                HStack(spacing: Theme.Spacing.md) {
+                    adjustButton(-1)
+                    PomodoroClock(machine: timer.machine) { date in
+                        ZStack {
+                            PomodoroRing(fraction: timer.machine.fractionRemaining(at: date),
+                                         diameter: Theme.Size.pomodoroRingPage,
+                                         lineWidth: Theme.Size.pomodoroRingPageStroke)
+                            VStack(spacing: 0) {
+                                Text(PomodoroText.clock(timer.machine.remaining(at: date)))
+                                    .font(Theme.Fonts.timerLarge)
+                                    .monospacedDigit()
+                                Text(PomodoroText.sessionsToday(timer.focusSessionsToday))
+                                    .font(Theme.Fonts.caption)
+                                    .foregroundStyle(Theme.Colors.textTertiary)
+                            }
                         }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(PomodoroText.spoken(timer.machine, at: date))
+                        .accessibilityValue(PomodoroText.sessionsToday(timer.focusSessionsToday))
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(PomodoroText.spoken(timer.machine, at: date))
-                    .accessibilityValue(PomodoroText.sessionsToday(timer.focusSessionsToday))
+                    adjustButton(1)
                 }
                 .padding(.top, Theme.Size.pomodoroRingPageGap)
                 Spacer(minLength: Theme.Spacing.lg)
@@ -49,12 +56,82 @@ struct PomodoroPanel: View {
     private var phaseChips: some View {
         HStack(spacing: Theme.Spacing.xs) {
             ForEach(PomodoroPhase.allCases, id: \.self) { phase in
-                let isSelected = timer.phase == phase
-                Button(phase.label) { timer.select(phase) }
-                    .buttonStyle(ToolsChipButtonStyle(isSelected: isSelected))
-                    .accessibilityLabel("\(phase.label), \(Int(phase.duration / 60)) minutes")
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                let isSelected = timer.phase == phase && !timer.machine.isCustomDuration
+                let minutes = Int(phase.duration / 60)
+                Button { timer.select(phase) } label: {
+                    HStack(spacing: Theme.Size.pomodoroChipIconGap) {
+                        Image(systemName: phase.symbol)
+                        Text("\(minutes)m").monospacedDigit()
+                    }
+                }
+                .buttonStyle(ToolsChipButtonStyle(isSelected: isSelected))
+                .help("\(phase.label) · \(minutes) min")
+                .accessibilityLabel("\(phase.label), \(minutes) minutes")
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
+            customField
+        }
+    }
+
+    /// Click, type minutes, Return: sets the current run to that length (a running timer keeps
+    /// running). Shows the custom length while one is set.
+    private var customField: some View {
+        let isCustom = timer.machine.isCustomDuration
+        let submit = {
+            if let minutes = Int(customMinutes.trimmingCharacters(in: .whitespaces)), minutes > 0 {
+                timer.setDuration(minutes: minutes)
+            }
+            customMinutes = ""
+        }
+        return HStack(spacing: Theme.Size.pomodoroChipIconGap) {
+            Image(systemName: "pencil")
+                .accessibilityHidden(true)
+            TextField("Custom minutes", text: $customMinutes,
+                      prompt: Text(isCustom ? "\(Int((timer.machine.duration / 60).rounded()))m" : "min")
+                        .foregroundStyle(isCustom ? Theme.Colors.textEmphasis : Theme.Colors.textTertiary))
+                .textFieldStyle(.plain)
+                .monospacedDigit()
+                .frame(width: Theme.Size.pomodoroCustomFieldWidth)
+                .onSubmit(submit)
+                .onChange(of: customMinutes) { _, text in
+                    let digits = String(text.filter(\.isNumber).prefix(3))
+                    if digits != text { customMinutes = digits }
+                }
+                .accessibilityLabel("Custom length in minutes")
+        }
+        .font(Theme.Fonts.caption)
+        .foregroundStyle(isCustom ? Theme.Colors.textEmphasis : Theme.Colors.textTertiary)
+        .padding(.vertical, Theme.Size.pomodoroChipPaddingV)
+        .frame(maxWidth: .infinity)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+            .fill(isCustom ? Theme.Colors.chip : Theme.Colors.input))
+        .help("Type a length in minutes and press Return")
+    }
+
+    /// −1 / +1 minute on the current run, running or paused.
+    private func adjustButton(_ minutes: Int) -> some View {
+        let label = minutes < 0 ? "Remove a minute" : "Add a minute"
+        return Button { timer.adjust(by: TimeInterval(minutes) * 60) } label: {
+            Image(systemName: minutes < 0 ? "minus" : "plus")
+                .font(Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold))
+                .frame(width: Theme.Size.pomodoroAdjustButton, height: Theme.Size.pomodoroAdjustButton)
+                .background(Circle().fill(Theme.Colors.chip))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.Colors.textSecondary)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+extension PomodoroPhase {
+    /// Chip icons: focus, a coffee for the short break, the sofa for the long one.
+    var symbol: String {
+        switch self {
+        case .focus: "brain.head.profile"
+        case .shortBreak: "cup.and.saucer.fill"
+        case .longBreak: "sofa.fill"
         }
     }
 }

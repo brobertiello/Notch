@@ -72,6 +72,9 @@ final class DebugControl {
             case "short": tools.timer.select(.shortBreak)
             case "long": tools.timer.select(.longBreak)
             case "focus": tools.timer.select(.focus)
+            case "plus": tools.timer.adjust(by: 60)
+            case "minus": tools.timer.adjust(by: -60)
+            case let text where text.hasPrefix("set:"): Int(text.dropFirst(4)).map { tools.timer.setDuration(minutes: $0) }
             case let text where text.hasPrefix("add:"): tools.todos.add(String(text.dropFirst(4)))
             default: break
             }
@@ -110,6 +113,14 @@ final class DebugControl {
             guard let browser = (registry.module(.web) as? WebModule)?.browser else { break }
             if argument.hasPrefix("go:") { browser.go(String(argument.dropFirst(3))) }
             Logger.app.notice("web: title=\(browser.title, privacy: .public) parked=\(browser.webView?.window?.contentView?.frame.minX ?? -1 == 0 && browser.webView?.window?.alphaValue == 0, privacy: .public)")
+        case "mirror":
+            guard let camera = (registry.module(.mirror) as? MirrorModule)?.camera else { break }
+            switch argument {
+            case "start": camera.start()
+            case "stop": camera.stop()
+            default: break
+            }
+            Logger.app.notice("mirror: state=\(String(describing: camera.state), privacy: .public)")
         case "dragtarget":
             let zone: DropZone? = argument == "keep" ? .keepOnShelf : argument == "airdrop" ? .airDrop : nil
             screenManager.activeController?.debugShowDragTarget(zone)
