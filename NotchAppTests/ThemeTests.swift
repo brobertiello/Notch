@@ -81,6 +81,7 @@ struct ThemeTests {
             "accentTintBg": Theme.Colors.accentTintBg,
             "accentTintBorder": Theme.Colors.accentTintBorder,
             "accentTextMuted": Theme.Colors.accentTextMuted,
+            "chipText": Theme.Colors.chipText,
             "status.needsYou": Theme.Colors.statusNeedsYou,
             "status.working": Theme.Colors.statusWorking,
             "status.done": Theme.Colors.statusDone,
@@ -125,6 +126,7 @@ struct ThemeTests {
         "radius.pill": Theme.Radius.pill,
         "radius.albumArtSmall": Theme.Radius.albumArtSmall,
         "radius.albumArt": Theme.Radius.albumArt,
+        "radius.albumArtLarge": Theme.Radius.albumArtLarge,
 
         "spacing.xs": Theme.Spacing.xs,
         "spacing.sm": Theme.Spacing.sm,
@@ -140,6 +142,7 @@ struct ThemeTests {
         "size.panelPadding.bottom": Theme.Size.panelPaddingBottom,
         "size.pageHeight": Theme.Size.pageHeight,
         "size.homeRowHeight": Theme.Size.homeRowHeight,
+        "size.homeWideCardWeight": Theme.Size.homeWideCardWeight,
         "size.closedWidth.music": Theme.Size.closedWidthMusic,
         "size.closedWidth.timer": Theme.Size.closedWidthTimer,
         "size.closedWidth.agentDone": Theme.Size.closedWidthAgentDone,
@@ -160,6 +163,24 @@ struct ThemeTests {
         "size.switch.height": Theme.Size.switchHeight,
         "size.switch.knob": Theme.Size.switchKnob,
         "size.minTouchTarget": Theme.Size.minTouchTarget,
+        "size.media.artEar": Theme.Size.mediaArtEar,
+        "size.media.artPeek": Theme.Size.mediaArtPeek,
+        "size.media.artHome": Theme.Size.mediaArtHome,
+        "size.media.artPage": Theme.Size.mediaArtPage,
+        "size.media.artQueue": Theme.Size.mediaArtQueue,
+        "size.media.progressPeek": Theme.Size.mediaProgressPeek,
+        "size.media.progressHome": Theme.Size.mediaProgressHome,
+        "size.media.progressPage": Theme.Size.mediaProgressPage,
+        "size.media.transportButtonLarge": Theme.Size.mediaTransportButtonLarge,
+        "size.media.playButton": Theme.Size.mediaPlayButton,
+        "size.media.playButtonLarge": Theme.Size.mediaPlayButtonLarge,
+        "size.media.transportGlyphLarge": Theme.Size.mediaTransportGlyphLarge,
+        "size.media.waveformEarHeight": Theme.Size.mediaWaveformEarHeight,
+        "size.media.waveformEarBar": Theme.Size.mediaWaveformEarBar,
+        "size.media.waveformEarGap": Theme.Size.mediaWaveformEarGap,
+        "size.media.waveformPageHeight": Theme.Size.mediaWaveformPageHeight,
+        "size.media.waveformPageBar": Theme.Size.mediaWaveformPageBar,
+        "size.media.waveformPageGap": Theme.Size.mediaWaveformPageGap,
     ]
 
     @Test func numericTokensMatchTheme() throws {
@@ -198,6 +219,9 @@ struct ThemeTests {
         let agentDoneDisplay = try ms("agentDoneDisplayMs")
         let copiedFlash = try ms("copiedFlashMs")
         let peekDelay = try ms("peekDelayMs")
+        let waveform = try #require(motion["waveformBarMs"] as? [String: Any])
+        let waveformMin = try #require(waveform["min"] as? Double) / 1000
+        let waveformMax = try #require(waveform["max"] as? Double) / 1000
 
         #expect(close(Theme.Motion.expandResponse, response))
         #expect(close(Theme.Motion.expandDampingFraction, dampingFraction))
@@ -205,6 +229,8 @@ struct ThemeTests {
         #expect(close(Theme.Motion.peekDelay, peekDelay))
         #expect(close(Theme.Motion.agentDoneDisplay, agentDoneDisplay))
         #expect(close(Theme.Motion.copiedFlash, copiedFlash))
+        #expect(close(Theme.Motion.waveformBarMin, waveformMin))
+        #expect(close(Theme.Motion.waveformBarMax, waveformMax))
 
         // "200ms ease"
         let switchSpec = try #require(motion["switch"] as? String)

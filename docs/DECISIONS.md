@@ -115,3 +115,63 @@ framework + test client with CMake from a build-phase script, copy them and `med
 into the app's Resources, and drive `/usr/bin/perl … stream` from a small Swift `Process` wrapper
 that parses JSON lines. Launch-time `test` picks the tier: adapter → distributed notifications →
 AppleScript.
+
+## 2026-10-27 — M3 media: implementation
+
+**Adapter built by Xcode, not CMake.** `ThirdParty/mediaremote-adapter/` (upstream `0e82bf1`,
+unmodified, see `VENDORED.md`) is compiled by two XcodeGen targets, `MediaRemoteAdapter` (framework)
+and `MediaRemoteAdapterTestClient` (tool), and copied (code-signed on copy, not linked) to
+`Notch.app/Contents/Resources/MediaRemoteAdapter/` with `mediaremote-adapter.pl`. If notarization
+ever objects to code in Resources, move them to `Contents/Helpers` and update
+`AdapterRunner.Paths.bundled`.
+
+**Tier selection.** `MediaController.start()` runs the adapter's `test` (5 s timeout). Pass → one
+long-lived `stream --micros --debounce=100` process (restarted with exponential backoff; after 5
+quick failures it gives up). Fail or give-up → Spotify/Music distributed notifications, seeded once
+via AppleScript, with artwork fetched by AppleScript (Spotify `artwork url`, Music raw artwork data).
+`--micros` gives exact elapsed/timestamp values; elapsed time is interpolated locally and rendered by
+`TimelineView` only while a progress view is visible.
+
+**Transport.** Adapter tier: `send` (play/pause/toggle/next/previous) and `seek` act on whatever app
+MediaRemote considers "now playing", including browsers. Fallback tier: AppleScript to the current
+player. AppleScript only targets players that are already running, runs on one serial queue with a
+3 s `with timeout`, and triggers macOS's Automation prompt per player on first use.
+
+**Source picker semantics.** Chips reflect the current source; tapping Spotify or Apple Music
+(when running) pauses the current player and starts that one. Browsers can't be targeted, so the
+Browser chip is informational only. Players not running are disabled.
+
+**Up next is Apple Music only.** Music exposes its current playlist over AppleScript (next three
+tracks after the current index; shuffle order isn't visible). Spotify has no scriptable queue, and
+MediaRemote doesn't expose one, so the page says so.
+
+**Ears and peek only while playing** (SPEC §1.1 "While playing"). Paused media still shows on the
+Home card and Media page. The ear/peek views observe the controller directly, so the activity is
+published once per play/pause transition, not per track.
+
+**Adapter stream can't be orphaned.** The `stream` runs under a small `sh` wrapper that also blocks
+on a stdin pipe only Notch holds; if Notch exits any way (quit, crash, SIGKILL) the kernel closes the
+pipe and the wrapper kills Perl. Verified: disable, SIGKILL and Quit all leave no adapter processes.
+
+**Home rows are weighted.** `NotchModule.homeCardWeight` (default 1; Media 1.35 per SPEC §2.2 via
+`size.homeWideCardWeight`) sizes cards within rows of three; short rows keep the column grid. The
+now-playing card needs the wider column to fit art + controls.
+
+**Output volume** uses Core Audio's virtual main volume on the default output device, with property
+listeners for volume and default-device changes (no polling). Hidden when the device has no
+settable volume.
+
+**M3 independent review (2026-10-27)** — fixed: player notifications now use
+`.deliverImmediately` (the default coalescing holds them while Notch is inactive); falling back
+clears the adapter's last state and AppleScript commands only ever target Spotify or Music; scripts
+re-check that the player is running inside the script (`if application id … is running`) so a
+queued script can't relaunch a player the user quit; switching sources waits for the pause to be
+delivered before starting the other player; the self-test and every `send`/`seek` run through one
+helper with a timeout, cancellation (disabling the module kills an in-flight test) and SIGKILL
+escalation; Music's position is carried forward between notifications (they have none); Core Audio
+and notification callbacks queued before `stop()` are ignored; artwork base64 is decoded once per
+change; script output uses ASCII unit/record separators (titles may contain tabs/newlines); Music's
+"Up next" index is taken within the current playlist.
+
+Accepted: NSAppleScript runs on one serial background queue (never concurrently) rather than the
+main thread, so a slow player or an open Automation prompt can't block the UI.

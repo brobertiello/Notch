@@ -23,6 +23,7 @@ enum Theme {
             "accentTintBg": 0x1F1A12,
             "accentTintBorder": 0x3A2E18,
             "accentTextMuted": 0xC9A979,
+            "chipText": 0xC9CBD1,
             "status.needsYou": 0xF5A623,
             "status.working": 0x5AA9FF,
             "status.done": 0x34C759,
@@ -60,6 +61,7 @@ enum Theme {
         static let accentTintBg = token("accentTintBg")
         static let accentTintBorder = token("accentTintBorder")
         static let accentTextMuted = token("accentTextMuted")
+        static let chipText = token("chipText")
         static let statusNeedsYou = token("status.needsYou")
         static let statusWorking = token("status.working")
         static let statusDone = token("status.done")
@@ -116,6 +118,7 @@ enum Theme {
         static let pill: CGFloat = 999
         static let albumArtSmall: CGFloat = 5
         static let albumArt: CGFloat = 12
+        static let albumArtLarge: CGFloat = 16
     }
 
     enum Spacing {
@@ -135,6 +138,8 @@ enum Theme {
         static let panelPaddingBottom: CGFloat = 20
         static let pageHeight: CGFloat = 430
         static let homeRowHeight: CGFloat = 200
+        /// Relative width of the Home "Now playing" card (SPEC §2.2: 1.35fr · 1fr · 1fr).
+        static let homeWideCardWeight: CGFloat = 1.35
         // closedWidth.idle is "hardware": the measured notch width, not a constant.
         static let closedWidthMusic: CGFloat = 290
         static let closedWidthTimer: CGFloat = 300
@@ -156,6 +161,25 @@ enum Theme {
         static let switchHeight: CGFloat = 24
         static let switchKnob: CGFloat = 18
         static let minTouchTarget: CGFloat = 28
+
+        static let mediaArtEar: CGFloat = 20
+        static let mediaArtPeek: CGFloat = 44
+        static let mediaArtHome: CGFloat = 110
+        static let mediaArtPage: CGFloat = 220
+        static let mediaArtQueue: CGFloat = 36
+        static let mediaProgressPeek: CGFloat = 3
+        static let mediaProgressHome: CGFloat = 4
+        static let mediaProgressPage: CGFloat = 5
+        static let mediaTransportButtonLarge: CGFloat = 44
+        static let mediaPlayButton: CGFloat = 36
+        static let mediaPlayButtonLarge: CGFloat = 52
+        static let mediaTransportGlyphLarge: CGFloat = 20
+        static let mediaWaveformEarHeight: CGFloat = 16
+        static let mediaWaveformEarBar: CGFloat = 3
+        static let mediaWaveformEarGap: CGFloat = 2
+        static let mediaWaveformPageHeight: CGFloat = 30
+        static let mediaWaveformPageBar: CGFloat = 4
+        static let mediaWaveformPageGap: CGFloat = 3
     }
 
     enum Motion {
@@ -171,6 +195,9 @@ enum Theme {
         static let copiedFlash: TimeInterval = 1500.0 / 1000
         static let switchDuration: TimeInterval = 200.0 / 1000
         static var switchAnimation: Animation { .easeInOut(duration: switchDuration) }
+        /// Each waveform bar's half-cycle; bars spread across this range so they drift apart.
+        static let waveformBarMin: TimeInterval = 380.0 / 1000
+        static let waveformBarMax: TimeInterval = 760.0 / 1000
     }
 }
 

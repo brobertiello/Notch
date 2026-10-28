@@ -1,0 +1,70 @@
+import SwiftUI
+
+/// Now playing from any player (SPEC §2.2 Media): Home card, Media page, and the
+/// now-playing ears + peek while something is playing (SPEC §1.1, priority 4).
+@MainActor
+final class MediaModule: NotchModule {
+    let id = ModuleID.media
+    let title = "Media"
+    let icon = "music.note"
+    let summary = "Spotify, Apple Music, browser audio"
+    let tabSide = TabSide.left
+    let homeCardWeight = Theme.Size.homeWideCardWeight
+
+    let controller = MediaController()
+    let volume = SystemVolume()
+
+    private let activityCenter: ActivityCenter
+    private var playingLoop: ObservationLoop?
+    private var isPublished = false
+
+    private static let activityID = "media.nowPlaying"
+
+    init(activityCenter: ActivityCenter) {
+        self.activityCenter = activityCenter
+    }
+
+    func start() {
+        controller.start()
+        volume.start()
+        playingLoop = ObservationLoop(read: { [weak self] in _ = self?.controller.isPlaying }) { [weak self] in
+            self?.syncActivity()
+        }
+        syncActivity()
+    }
+
+    func stop() {
+        playingLoop?.cancel()
+        playingLoop = nil
+        controller.stop()
+        volume.stop()
+        activityCenter.retract(id: Self.activityID)
+        isPublished = false
+    }
+
+    func pageView() -> AnyView {
+        AnyView(MediaPage(controller: controller, volume: volume))
+    }
+
+    func homeCard() -> AnyView? {
+        AnyView(MediaHomeCard(controller: controller))
+    }
+
+    /// Ears and peek show only while playing. The views observe the controller themselves,
+    /// so track changes don't require republishing.
+    private func syncActivity() {
+        let playing = controller.isPlaying
+        guard playing != isPublished else { return }
+        isPublished = playing
+        if playing {
+            activityCenter.publish(LiveActivity(
+                id: Self.activityID, kind: .nowPlaying, moduleID: .media, width: Theme.Size.closedWidthMusic,
+                leftEar: AnyView(MediaEarLeft(controller: controller)),
+                rightEar: AnyView(MediaEarRight(controller: controller)),
+                peek: AnyView(MediaPeek(controller: controller))
+            ))
+        } else {
+            activityCenter.retract(id: Self.activityID)
+        }
+    }
+}

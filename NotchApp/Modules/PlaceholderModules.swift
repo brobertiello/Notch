@@ -33,10 +33,9 @@ final class PlaceholderModule: NotchModule {
         AnyView(Card { PlaceholderContent(icon: icon, title: title, detail: summary) })
     }
 
-    /// Module order = tab order within each side (SPEC §2.1).
+    /// Module order = tab order within each side (SPEC §2.1); real modules come first in AppDelegate.
     static func all() -> [PlaceholderModule] {
         [
-            PlaceholderModule(id: .media, title: "Media", icon: "music.note", summary: "Spotify, Apple Music, browser audio", tabSide: .left, milestone: "M3"),
             PlaceholderModule(id: .shelf, title: "Shelf", icon: "tray", summary: "Temporary file tray and AirDrop", tabSide: .left, milestone: "M4"),
             PlaceholderModule(id: .tools, title: "Tools", icon: "timer", summary: "Pomodoro, to-do, clipboard history", tabSide: .left, milestone: "M6"),
             PlaceholderModule(id: .agents, title: "Agents", icon: "sparkles", summary: "Claude Code sessions via hooks", tabSide: .right, milestone: "M7"),

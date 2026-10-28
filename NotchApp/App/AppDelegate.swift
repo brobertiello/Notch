@@ -17,7 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         settings = SettingsStore()
         activityCenter = ActivityCenter()
-        registry = ModuleRegistry(modules: PlaceholderModule.all(), settings: settings, activityCenter: activityCenter)
+        let modules: [any NotchModule] = [MediaModule(activityCenter: activityCenter)] + PlaceholderModule.all()
+        registry = ModuleRegistry(modules: modules, settings: settings, activityCenter: activityCenter)
         screenManager = ScreenManager(registry: registry, activityCenter: activityCenter, settings: settings)
 
         registry.startEnabled()

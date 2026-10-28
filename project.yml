@@ -22,6 +22,29 @@ targets:
     platform: macOS
     sources:
       - path: NotchApp
+      # mediaremote-adapter's Perl entry point, copied next to the framework and test client.
+      - path: ThirdParty/mediaremote-adapter/bin/mediaremote-adapter.pl
+        buildPhase:
+          copyFiles:
+            destination: resources
+            subpath: MediaRemoteAdapter
+    dependencies:
+      # Not linked: the app runs `/usr/bin/perl mediaremote-adapter.pl <framework> <test client> …`.
+      # Both land in Notch.app/Contents/Resources/MediaRemoteAdapter/.
+      - target: MediaRemoteAdapter
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: resources
+          subpath: MediaRemoteAdapter
+      - target: MediaRemoteAdapterTestClient
+        link: false
+        embed: true
+        codeSign: true
+        copy:
+          destination: resources
+          subpath: MediaRemoteAdapter
     info:
       path: NotchApp/Resources/Info.plist
       properties:
@@ -43,6 +66,60 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         COMBINE_HIDPI_IMAGES: YES
         GENERATE_INFOPLIST_FILE: NO
+
+  # Vendored ungive/mediaremote-adapter (BSD-3), see ThirdParty/mediaremote-adapter/VENDORED.md.
+  # Mirrors the upstream CMakeLists.txt; built by Xcode, no CMake needed.
+  MediaRemoteAdapter:
+    type: framework
+    platform: macOS
+    sources:
+      - path: ThirdParty/mediaremote-adapter/src/adapter
+        headerVisibility: project
+      - path: ThirdParty/mediaremote-adapter/src/private
+        headerVisibility: project
+      - path: ThirdParty/mediaremote-adapter/src/utility
+        headerVisibility: project
+      - path: ThirdParty/mediaremote-adapter/include/MediaRemoteAdapter.h
+        headerVisibility: public
+    dependencies:
+      - sdk: Foundation.framework
+      - sdk: AppKit.framework
+      - sdk: UniformTypeIdentifiers.framework
+    settings:
+      base:
+        PRODUCT_NAME: MediaRemoteAdapter
+        PRODUCT_BUNDLE_IDENTIFIER: com.brobertiello.notch.MediaRemoteAdapter
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "0.1.0"
+        DEFINES_MODULE: NO
+        SKIP_INSTALL: YES
+        CLANG_ENABLE_OBJC_ARC: YES
+        # The Perl script dlsym()s the framework's exported functions: keep symbols visible.
+        GCC_SYMBOLS_PRIVATE_EXTERN: NO
+        OTHER_CFLAGS: ["$(inherited)", "-fvisibility=default"]
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/ThirdParty/mediaremote-adapter/include
+          - $(SRCROOT)/ThirdParty/mediaremote-adapter/src
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+
+  MediaRemoteAdapterTestClient:
+    type: tool
+    platform: macOS
+    sources:
+      - path: ThirdParty/mediaremote-adapter/src/test
+    dependencies:
+      - sdk: Foundation.framework
+      - sdk: MediaPlayer.framework
+    settings:
+      base:
+        PRODUCT_NAME: MediaRemoteAdapterTestClient
+        PRODUCT_BUNDLE_IDENTIFIER: com.brobertiello.notch.MediaRemoteAdapterTestClient
+        SKIP_INSTALL: YES
+        CLANG_ENABLE_OBJC_ARC: YES
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/ThirdParty/mediaremote-adapter/src/test
+        GCC_WARN_INHIBIT_ALL_WARNINGS: YES
 
   NotchTests:
     type: bundle.unit-test
