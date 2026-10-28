@@ -519,3 +519,16 @@ Owner check: the next time Claude asks a question, the notch should show it with
 - Fill brightness (0–20 % grey) is the one user-chosen color outside `tokens.json`; at 0 it uses the
   `notch` token. The fill is already #000000, so a lit display can't be made darker than the bezel.
   The setting can only lift it toward grey, e.g. to match a bezel catching the light.
+
+## Agents usage without a status line (2026-10-28)
+- Claude Code only runs the `statusLine` command in the terminal CLI. Sessions in the Claude
+  desktop app never call it, so their context, limit and cost gauges stayed empty.
+- Context now also comes from the session transcript (`transcript_path` in every hook payload):
+  on each hook event Notch reads the last 512 KB off the main thread and sums the latest
+  main-thread reply's input + cache tokens. The window is 1M for Claude 5 models, "[1m]" ids, or
+  anything past 200K; otherwise 200K. The gauge shows "151K of 1M" so a wrong guess is visible.
+  A status line's own percentage wins when there is one.
+- The 5-hour and weekly limits are account-wide, so they're kept on the store (with reset times)
+  and shown for every session, from whichever status line reported last. Desktop-only use still
+  has no source for them.
+- Session cost is shown only when a status line reports it.

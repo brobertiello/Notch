@@ -311,7 +311,7 @@ private struct AgentSessionDetails: View {
                     .padding(.top, Theme.Spacing.sm)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            AgentGauges(usage: session.usage)
+            AgentGauges(usage: session.usage, limits: store.limits)
                 .frame(width: Theme.Size.agentsGaugesWidth)
         }
         .padding(Theme.Spacing.xl)
@@ -351,31 +351,38 @@ private struct AgentSessionDetails: View {
     }
 }
 
-/// Context %, 5-hour limit % (bars) and session cost, "—" when unknown.
+/// Context, 5-hour and weekly limits (bars, "—" when unknown) and the session cost when known.
+/// The limits are the account's, so every session shows the same ones.
 private struct AgentGauges: View {
     let usage: AgentUsage
+    let limits: AgentLimits?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            gauge("Context", value: usage.contextUsedPercent, fill: Theme.Colors.statusWorking)
-            gauge("5-hour limit", value: usage.fiveHourUsedPercent, fill: Theme.Colors.textPrimary)
-            HStack {
-                Text("Session cost")
-                Spacer(minLength: Theme.Spacing.xs)
-                Text(AgentText.cost(usage.costUSD))
-                    .font(Theme.Fonts.mono(Theme.FontSize.caption))
-                    .foregroundStyle(Theme.Colors.textPrimary)
+            gauge("Context", value: usage.contextPercent, detail: AgentText.tokens(usage), fill: Theme.Colors.statusWorking)
+            gauge("5-hour limit", value: limits?.fiveHourPercent, detail: AgentText.resets(limits?.fiveHourResetsAt),
+                  fill: Theme.Colors.textPrimary)
+            gauge("Weekly limit", value: limits?.sevenDayPercent, detail: AgentText.resets(limits?.sevenDayResetsAt),
+                  fill: Theme.Colors.textPrimary)
+            if let cost = usage.costUSD {
+                HStack {
+                    Text("Session cost")
+                    Spacer(minLength: Theme.Spacing.xs)
+                    Text(AgentText.cost(cost))
+                        .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                        .foregroundStyle(Theme.Colors.textPrimary)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Session cost")
+                .accessibilityValue(AgentText.cost(cost))
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Session cost")
-            .accessibilityValue(usage.costUSD == nil ? "unknown" : AgentText.cost(usage.costUSD))
         }
         .font(Theme.Fonts.caption)
         .foregroundStyle(Theme.Colors.textSecondary)
         .lineLimit(1)
     }
 
-    private func gauge(_ title: String, value: Double?, fill: Color) -> some View {
+    private func gauge(_ title: String, value: Double?, detail: String?, fill: Color) -> some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             HStack {
                 Text(title)
@@ -393,10 +400,15 @@ private struct AgentGauges: View {
                 }
             }
             .frame(height: Theme.Size.agentsGaugeHeight)
+            if let detail {
+                Text(detail)
+                    .font(Theme.Fonts.small)
+                    .foregroundStyle(Theme.Colors.textTertiary)
+            }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
-        .accessibilityValue(value == nil ? "unknown" : "\(AgentText.percent(value)) used")
+        .accessibilityValue(value == nil ? "unknown" : "\(AgentText.percent(value)) used" + (detail.map { ", \($0)" } ?? ""))
     }
 }
 

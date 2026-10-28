@@ -285,8 +285,26 @@ enum AgentText {
         return String(format: "$%.2f", value)
     }
 
-    /// The account's 5-hour limit use, from the most recently active session that reports it.
-    static func fiveHourPercent(_ store: AgentStore) -> Double? {
-        store.sessions.lazy.compactMap(\.usage.fiveHourUsedPercent).first
+    /// "151K of 1M" (context tokens), or nil when the transcript hasn't been read.
+    static func tokens(_ usage: AgentUsage) -> String? {
+        guard let tokens = usage.contextTokens, let window = usage.contextWindow else { return nil }
+        return "\(compact(tokens)) of \(compact(window))"
+    }
+
+    /// 151_316 → "151K", 1_000_000 → "1M".
+    static func compact(_ count: Int) -> String {
+        if count >= 1_000_000 {
+            let millions = Double(count) / 1_000_000
+            return millions == millions.rounded() ? "\(Int(millions))M" : String(format: "%.1fM", millions)
+        }
+        return count >= 1_000 ? "\(Int((Double(count) / 1_000).rounded()))K" : "\(count)"
+    }
+
+    /// "resets 4:30 PM" (today), "resets Mon" (later this week), nil when unknown or past.
+    static func resets(_ date: Date?, now: Date = Date()) -> String? {
+        guard let date, date > now else { return nil }
+        let sameDay = Calendar.current.isDate(date, inSameDayAs: now)
+        return "resets " + (sameDay ? date.formatted(date: .omitted, time: .shortened)
+                                    : date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
     }
 }

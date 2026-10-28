@@ -468,3 +468,84 @@ struct QuestionSummaryTests {
         #expect(HookDecoding.toolSummary(tool: "ExitPlanMode", input: try json(#"{"plan":"…"}"#)) == "Plan ready for review")
     }
 }
+
+@Suite("Plan limits and transcript context")
+struct LimitsAndContextTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test func weeklyLimitAndResets() throws {
+        let body = #"{"session_id":"s","rate_limits":{"five_hour":{"used_percentage":42,"resets_at":1800003600},"seven_day":{"used_percentage":17.4,"resets_at":"2027-01-15T12:00:00Z"}}}"#
+        let usage = try #require(HookDecoding.usage(from: bytes(body))).usage
+        #expect(usage.sevenDayUsedPercent == 17.4)
+        #expect(HookDecoding.statusLine(usage) == "5h 42% · 7d 17%")
+        let limits = try #require(HookDecoding.limits(from: bytes(body), now: now))
+        #expect(limits.fiveHourPercent == 42)
+        #expect(limits.fiveHourResetsAt == Date(timeIntervalSince1970: 1_800_003_600))
+        #expect(limits.sevenDayPercent == 17.4)
+        #expect(limits.sevenDayResetsAt == (try Date("2027-01-15T12:00:00Z", strategy: .iso8601)))
+        #expect(limits.updatedAt == now)
+    }
+
+    @Test func noLimitsIsNil() {
+        #expect(HookDecoding.limits(from: bytes(#"{"session_id":"s"}"#), now: now) == nil)
+        #expect(HookDecoding.limits(from: bytes(#"{"session_id":"s","rate_limits":{}}"#), now: now) == nil)
+    }
+
+    @Test func contextFromTranscriptTail() throws {
+        // Starts mid-line (a tail read); the last main-thread reply wins over a later subagent one.
+        let tail = """
+        put_tokens":5}}}
+        {"type":"assistant","message":{"model":"claude-opus-5-5","usage":{"input_tokens":2,"cache_read_input_tokens":150295,"cache_creation_input_tokens":1019,"output_tokens":377}}}
+        {"type":"user","message":{"content":"ok"}}
+        {"type":"assistant","isSidechain":true,"message":{"model":"claude-haiku-5-5","usage":{"input_tokens":900}}}
+        """
+        let found = try #require(HookDecoding.contextUsage(transcriptTail: bytes(tail)))
+        #expect(found.tokens == 151_316)
+        #expect(found.model == "claude-opus-5-5")
+        #expect(HookDecoding.contextUsage(transcriptTail: bytes(#"{"type":"user"}"#)) == nil)
+    }
+
+    @Test func contextWindows() {
+        #expect(HookDecoding.contextWindow(model: "claude-opus-5-5", tokens: 10) == 1_000_000)
+        #expect(HookDecoding.contextWindow(model: "claude-sonnet-4-5", tokens: 10) == 200_000)
+        #expect(HookDecoding.contextWindow(model: "claude-sonnet-4-5[1m]", tokens: 10) == 1_000_000)
+        #expect(HookDecoding.contextWindow(model: nil, tokens: 250_000) == 1_000_000)
+    }
+
+    @Test func contextPercentPrefersStatusLine() {
+        var usage = AgentUsage()
+        usage.contextTokens = 150_000
+        usage.contextWindow = 1_000_000
+        #expect(usage.contextPercent == 15)
+        usage.contextUsedPercent = 9
+        #expect(usage.contextPercent == 9)
+    }
+
+    @Test func statusLineMergeKeepsTranscriptTokens() {
+        var usage = AgentUsage()
+        usage.contextTokens = 1_000
+        usage.contextWindow = 200_000
+        usage.merge(statusLine: AgentUsage(contextUsedPercent: 3, fiveHourUsedPercent: 10, costUSD: 1.5, model: "Opus"))
+        #expect(usage.contextTokens == 1_000)
+        #expect(usage.costUSD == 1.5)
+        #expect(usage.fiveHourUsedPercent == 10)
+    }
+
+    @Test @MainActor func tokenText() {
+        #expect(AgentText.compact(151_316) == "151K")
+        #expect(AgentText.compact(1_000_000) == "1M")
+        #expect(AgentText.compact(1_500_000) == "1.5M")
+        #expect(AgentText.compact(800) == "800")
+        var usage = AgentUsage()
+        #expect(AgentText.tokens(usage) == nil)
+        usage.contextTokens = 151_316
+        usage.contextWindow = 1_000_000
+        #expect(AgentText.tokens(usage) == "151K of 1M")
+    }
+
+    @Test func transcriptPathIsDecoded() throws {
+        let body = #"{"hook_event_name":"Stop","session_id":"s","cwd":"/w","transcript_path":"/t/s.jsonl"}"#
+        let request = HTTPRequest(method: "POST", path: "/hook", query: ["event": "Stop"], headers: [:], body: bytes(body))
+        #expect(HookDecoding.event(from: request, now: now)?.transcriptPath == "/t/s.jsonl")
+    }
+}

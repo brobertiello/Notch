@@ -48,12 +48,13 @@ struct AgentsHomeCard: View {
         .lineLimit(1)
     }
 
-    /// "3 sessions · 5h limit 38%" (limit omitted while unknown).
+    /// "3 sessions · 5h 38% · week 17%" (limits omitted while unknown).
     private var summary: String {
         let count = store.sessions.count
-        let sessions = count == 1 ? "1 session" : "\(count) sessions"
-        guard let limit = AgentText.fiveHourPercent(store) else { return sessions }
-        return "\(sessions) · 5h limit \(AgentText.percent(limit))"
+        var parts = [count == 1 ? "1 session" : "\(count) sessions"]
+        if let fiveHour = store.limits?.fiveHourPercent { parts.append("5h \(AgentText.percent(fiveHour))") }
+        if let sevenDay = store.limits?.sevenDayPercent { parts.append("week \(AgentText.percent(sevenDay))") }
+        return parts.joined(separator: " · ")
     }
 
     /// Three most recent sessions; with a request pending, two besides the one asking (as in the

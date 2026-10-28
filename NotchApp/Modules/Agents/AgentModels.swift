@@ -23,6 +23,8 @@ struct HookEvent: Sendable {
     /// From the bridge: Claude's process id (to find the hosting terminal/IDE) and TERM_PROGRAM.
     var claudePID: Int32?
     let termProgram: String?
+    /// The session's JSONL transcript (context use is read from its tail).
+    var transcriptPath: String?
 }
 
 /// Minimal JSON value (Sendable) for passing parts of payloads through untouched.
@@ -107,12 +109,43 @@ struct AgentActivity: Identifiable, Equatable, Sendable {
     let text: String
 }
 
-/// Gauges from the optional status-line forwarder.
+/// A session's gauges. The status line (terminal `claude` only) reports context %, limits and
+/// cost; the transcript (every session, including the desktop app) gives the context tokens.
 struct AgentUsage: Equatable, Sendable {
     var contextUsedPercent: Double?
     var fiveHourUsedPercent: Double?
     var costUSD: Double?
     var model: String?
+    var sevenDayUsedPercent: Double?
+    /// From the transcript: tokens in context after the latest reply, and the model's window.
+    var contextTokens: Int?
+    var contextWindow: Int?
+
+    /// The status line's figure when there is one, else tokens ÷ window.
+    var contextPercent: Double? {
+        if let contextUsedPercent { return contextUsedPercent }
+        guard let contextTokens, let contextWindow, contextWindow > 0 else { return nil }
+        return Double(contextTokens) / Double(contextWindow) * 100
+    }
+
+    /// Takes a status line's figures, keeping what came from the transcript.
+    mutating func merge(statusLine other: AgentUsage) {
+        contextUsedPercent = other.contextUsedPercent
+        fiveHourUsedPercent = other.fiveHourUsedPercent
+        sevenDayUsedPercent = other.sevenDayUsedPercent
+        costUSD = other.costUSD
+        model = other.model ?? model
+    }
+}
+
+/// The account's plan limits. They're account-wide, so the latest report from any session's
+/// status line applies to every session.
+struct AgentLimits: Equatable, Sendable {
+    var fiveHourPercent: Double?
+    var fiveHourResetsAt: Date?
+    var sevenDayPercent: Double?
+    var sevenDayResetsAt: Date?
+    var updatedAt: Date
 }
 
 struct AgentSession: Identifiable, Equatable, Sendable {

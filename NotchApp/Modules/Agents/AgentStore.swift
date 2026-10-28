@@ -11,6 +11,8 @@ final class AgentStore {
     private(set) var pending: [PendingPermission] = []
     /// "Allowed npm test once" etc., shown when nothing is pending.
     private(set) var lastDecision: String?
+    /// The account's 5-hour and weekly limits, from the latest status line that reported them.
+    private(set) var limits: AgentLimits?
     var selectedSessionID: String?
 
     /// Hook installation state for the Agents page / Settings.
@@ -44,8 +46,9 @@ final class AgentStore {
     func handle(_ request: HTTPRequest, responder: HookResponder) {
         if request.query["event"] == "statusline" {
             guard let (id, cwd, usage) = HookDecoding.usage(from: request.body) else { return responder.respond() }
+            if let limits = HookDecoding.limits(from: request.body, now: now()) { self.limits = limits }
             if let index = sessions.firstIndex(where: { $0.id == id }) {
-                sessions[index].usage = usage
+                sessions[index].usage.merge(statusLine: usage)
             } else if let cwd {
                 upsert(AgentSession(id: id, cwd: cwd, status: .idle, statusText: "Idle", host: nil, startedAt: now(),
                                     lastEventAt: now(), recent: [], usage: usage))
@@ -58,12 +61,39 @@ final class AgentStore {
         let host = sessions.first { $0.id == event.sessionID }?.host
             ?? AgentHosts.host(forProcess: event.claudePID, termProgram: event.termProgram)
         apply(event, host: host)
+        if event.name != .sessionEnd, let path = event.transcriptPath { refreshContext(event.sessionID, transcript: path) }
         // Questions aren't held: no decision lets Claude show its own picker in the terminal.
         guard event.name == .permissionRequest, let request = pending.last, request.sessionID == event.sessionID,
               !request.isQuestion else {
             return responder.respond()
         }
         hold(request, responder: responder)
+    }
+
+    /// Reads the session's context use from the end of its transcript, off the main thread. Runs
+    /// on hook events (no polling); desktop-app sessions have no status line, so this is their
+    /// only source.
+    private func refreshContext(_ sessionID: String, transcript path: String) {
+        Task { [weak self] in
+            let tail = await Task.detached(priority: .utility) { Self.readTail(of: path) }.value
+            guard let self, let tail, let found = HookDecoding.contextUsage(transcriptTail: tail) else { return }
+            setContext(sessionID, tokens: found.tokens, window: HookDecoding.contextWindow(model: found.model, tokens: found.tokens))
+        }
+    }
+
+    func setContext(_ sessionID: String, tokens: Int, window: Int) {
+        guard let index = sessions.firstIndex(where: { $0.id == sessionID }) else { return }
+        sessions[index].usage.contextTokens = tokens
+        sessions[index].usage.contextWindow = window
+    }
+
+    /// The last `bytes` of a file (the whole file when smaller).
+    nonisolated static func readTail(of path: String, bytes: UInt64 = 512 * 1024) -> Data? {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? handle.close() }
+        guard let size = try? handle.seekToEnd() else { return nil }
+        try? handle.seek(toOffset: size > bytes ? size - bytes : 0)
+        return try? handle.readToEnd()
     }
 
     /// Applies an event to the session list (and queues a permission request).

@@ -22,7 +22,8 @@ enum HookDecoding {
             permissionSuggestions: suggestions,
             receivedAt: now,
             claudePID: request.headers["x-notch-parent-pid"].flatMap { Int32($0) },
-            termProgram: request.headers["x-notch-term"].flatMap { $0.isEmpty ? nil : $0 }
+            termProgram: request.headers["x-notch-term"].flatMap { $0.isEmpty ? nil : $0 },
+            transcriptPath: json["transcript_path"]?.string.flatMap { $0.isEmpty ? nil : $0 }
         )
     }
 
@@ -93,9 +94,56 @@ enum HookDecoding {
             contextUsedPercent: number(json["context_window"]?["used_percentage"]),
             fiveHourUsedPercent: number(json["rate_limits"]?["five_hour"]?["used_percentage"]),
             costUSD: number(json["cost"]?["total_cost_usd"]),
-            model: json["model"]?["display_name"]?.string
+            model: json["model"]?["display_name"]?.string,
+            sevenDayUsedPercent: number(json["rate_limits"]?["seven_day"]?["used_percentage"])
         )
         return (id, json["cwd"]?.string ?? json["workspace"]?["current_dir"]?.string, usage)
+    }
+
+    /// The plan limits in a status-line payload, or nil when it reports none.
+    static func limits(from body: Data, now: Date) -> AgentLimits? {
+        guard let json = try? JSONDecoder().decode(JSONValue.self, from: body), let limits = json["rate_limits"] else { return nil }
+        func percent(_ window: String) -> Double? {
+            if case .number(let n) = limits[window]?["used_percentage"] { return n }
+            return nil
+        }
+        func resets(_ window: String) -> Date? {
+            switch limits[window]?["resets_at"] {
+            case .number(let seconds): Date(timeIntervalSince1970: seconds)
+            case .string(let text): (try? Date(text, strategy: .iso8601)) ?? Double(text).map(Date.init(timeIntervalSince1970:))
+            default: nil
+            }
+        }
+        let result = AgentLimits(fiveHourPercent: percent("five_hour"), fiveHourResetsAt: resets("five_hour"),
+                                 sevenDayPercent: percent("seven_day"), sevenDayResetsAt: resets("seven_day"), updatedAt: now)
+        return result.fiveHourPercent == nil && result.sevenDayPercent == nil ? nil : result
+    }
+
+    /// Context use from the end of a session transcript (JSONL): the input, cache-read and
+    /// cache-write tokens of the latest main-thread reply. `tail` may start mid-line.
+    static func contextUsage(transcriptTail tail: Data) -> (tokens: Int, model: String?)? {
+        for line in tail.split(separator: UInt8(ascii: "\n")).reversed() {
+            guard let json = try? JSONDecoder().decode(JSONValue.self, from: Data(line)),
+                  json["type"]?.string == "assistant", json["isSidechain"] != .bool(true),
+                  let usage = json["message"]?["usage"] else { continue }
+            func count(_ key: String) -> Int {
+                if case .number(let n) = usage[key] { return Int(n) }
+                return 0
+            }
+            let tokens = count("input_tokens") + count("cache_read_input_tokens") + count("cache_creation_input_tokens")
+            guard tokens > 0 else { continue }
+            return (tokens, json["message"]?["model"]?.string)
+        }
+        return nil
+    }
+
+    /// Context window for a model id. The Claude 5 models have 1M tokens; older ones 200K
+    /// unless running with the 1M option ("[1m]") — or already past 200K.
+    static func contextWindow(model: String?, tokens: Int) -> Int {
+        let id = model?.lowercased() ?? ""
+        let millionModels = ["claude-opus-5", "claude-sonnet-5", "claude-fable-5", "claude-haiku-5"]
+        if id.contains("[1m]") || millionModels.contains(where: id.hasPrefix) || tokens > 200_000 { return 1_000_000 }
+        return 200_000
     }
 
     /// What Claude Code shows in its status bar: "Opus · 8% context · 5h 24%".
@@ -104,6 +152,7 @@ enum HookDecoding {
         if let model = usage.model { parts.append(model) }
         if let context = usage.contextUsedPercent { parts.append("\(Int(context.rounded()))% context") }
         if let fiveHour = usage.fiveHourUsedPercent { parts.append("5h \(Int(fiveHour.rounded()))%") }
+        if let sevenDay = usage.sevenDayUsedPercent { parts.append("7d \(Int(sevenDay.rounded()))%") }
         return parts.joined(separator: " · ")
     }
 }
