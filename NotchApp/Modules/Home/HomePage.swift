@@ -34,7 +34,7 @@ struct HomePage: View {
     }
 
     private var orderedModules: [any NotchModule] {
-        let enabled = registry.enabledModules
+        let enabled = registry.enabledModules.filter { registry.showsHomeCard($0.id) }
         let ranked = HomeGrid.order.compactMap { id in enabled.first { $0.id == id } }
         return ranked + enabled.filter { !HomeGrid.order.contains($0.id) }
     }

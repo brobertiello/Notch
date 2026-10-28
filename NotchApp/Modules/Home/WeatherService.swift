@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Observation
 import os
@@ -14,6 +15,10 @@ struct WeatherLocation: Codable, Equatable, Sendable {
 
     static func saved(in defaults: UserDefaults = .standard) -> WeatherLocation {
         defaults.data(forKey: defaultsKey).flatMap { try? JSONDecoder().decode(WeatherLocation.self, from: $0) } ?? .fallback
+    }
+
+    func save(in defaults: UserDefaults = .standard) {
+        if let data = try? JSONEncoder().encode(self) { defaults.set(data, forKey: Self.defaultsKey) }
     }
 }
 
@@ -82,7 +87,7 @@ struct WeatherSnapshot: Equatable, Sendable {
 final class WeatherService {
     private(set) var snapshot: WeatherSnapshot?
     private(set) var isFailing = false
-    let location: WeatherLocation
+    private(set) var location: WeatherLocation
 
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private let session: URLSession
@@ -127,6 +132,26 @@ final class WeatherService {
     func stop() {
         task?.cancel()
         task = nil
+    }
+
+    /// Switches location (saved), and fetches fresh weather for it.
+    func setLocation(_ newLocation: WeatherLocation) {
+        location = newLocation
+        newLocation.save()
+        task?.cancel()
+        task = nil
+        snapshot = nil
+        isFailing = false
+        lastAttempt = nil
+        refreshIfStale()
+    }
+
+    /// City name → coordinates with Apple's geocoder (no location permission needed).
+    static func lookUp(_ city: String) async -> WeatherLocation? {
+        guard let placemark = try? await CLGeocoder().geocodeAddressString(city).first,
+              let coordinate = placemark.location?.coordinate else { return nil }
+        let name = placemark.locality ?? placemark.name ?? city
+        return WeatherLocation(name: name, latitude: coordinate.latitude, longitude: coordinate.longitude)
     }
 
     // MARK: Pure (unit-tested)

@@ -122,6 +122,7 @@ struct ThemeTests {
             "agents.commandBg": Theme.Colors.agentsCommandBg,
             "agents.commandText": Theme.Colors.agentsCommandText,
             "agents.dotHalo": Theme.Colors.agentsDotHalo,
+            "mirror.previewBg": Theme.Colors.mirrorPreviewBg,
         ]
         #expect(Set(constants.keys) == Set(Theme.Colors.hex.keys))
         for (path, color) in constants {
@@ -157,6 +158,7 @@ struct ThemeTests {
         "radius.albumArtSmall": Theme.Radius.albumArtSmall,
         "radius.albumArt": Theme.Radius.albumArt,
         "radius.albumArtLarge": Theme.Radius.albumArtLarge,
+        "radius.webView": Theme.Radius.webView,
 
         "spacing.xs": Theme.Spacing.xs,
         "spacing.sm": Theme.Spacing.sm,
@@ -281,6 +283,12 @@ struct ThemeTests {
         "size.agents.earCheck": Theme.Size.agentsEarCheck,
         "size.agents.dotHalo": Theme.Size.agentsDotHalo,
         "size.agents.pulseScale": Theme.Size.agentsPulseScale,
+        "size.web.chipPaddingV": Theme.Size.webChipPaddingV,
+        "size.web.chipPaddingH": Theme.Size.webChipPaddingH,
+        "size.web.goPaddingH": Theme.Size.webGoPaddingH,
+        "size.mirror.gap": Theme.Size.mirrorGap,
+        "size.mirror.sideWidth": Theme.Size.mirrorSideWidth,
+        "size.mirror.glyph": Theme.Size.mirrorGlyph,
     ]
 
     @Test func numericTokensMatchTheme() throws {

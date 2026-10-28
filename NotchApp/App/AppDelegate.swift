@@ -9,6 +9,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var screenManager: ScreenManager!
     private var statusItem: StatusItemController!
     private var toggleHotKey: HotKeyCenter.Token?
+    private var shortcutLoop: ObservationLoop?
+    /// The shortcut actually registered (differs from the setting if registration failed).
+    private var activeToggleShortcut = ToggleShortcut.off
+    private var settingsObserver: NSObjectProtocol?
+    private(set) var settingsWindow: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Unit tests run inside the app as the test host; don't put panels on screen.
@@ -19,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings = SettingsStore()
         activityCenter = ActivityCenter()
         let modules: [any NotchModule] = [HomeModule(), MediaModule(activityCenter: activityCenter), ShelfModule(), ToolsModule(activityCenter: activityCenter),
-                                          AgentsModule(activityCenter: activityCenter)] + PlaceholderModule.all()
+                                          AgentsModule(activityCenter: activityCenter), WebModule(), MirrorModule()]
         registry = ModuleRegistry(modules: modules, settings: settings, activityCenter: activityCenter)
         screenManager = ScreenManager(registry: registry, activityCenter: activityCenter, settings: settings)
 
@@ -29,15 +34,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         statusItem = StatusItemController(
             open: { [weak self] in self?.screenManager.activeController?.open() },
-            openSettings: { [weak self] in self?.screenManager.activeController?.open(tab: .settings) },
+            openSettings: { [weak self] in self?.showSettingsWindow() },
             activityCenter: activityCenter
         )
 
-        // Fn+Space toggles the panel (configurable in M9).
-        toggleHotKey = HotKeyCenter.shared.register(keyCode: HotKeyCenter.Key.space, modifiers: HotKeyCenter.Modifier.function) { [weak self] in
-            self?.screenManager.toggle()
+        // The show/hide shortcut (Settings › Shortcuts; Fn+Space by default), re-registered on change.
+        registerToggleShortcut()
+        shortcutLoop = ObservationLoop(read: { [weak self] in _ = self?.settings.toggleShortcut }) { [weak self] in
+            self?.registerToggleShortcut()
         }
-        if toggleHotKey == nil { Logger.app.error("Fn+Space is already taken; the toggle shortcut is unavailable") }
+
+        settingsObserver = NotificationCenter.default.addObserver(forName: NotchCommands.settingsWindow, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.showSettingsWindow() }
+        }
 
         #if DEBUG
         debugControl = DebugControl(screenManager: screenManager, registry: registry, activityCenter: activityCenter)
@@ -47,6 +56,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
     private var debugControl: DebugControl?
     #endif
+
+    private func registerToggleShortcut() {
+        let wanted = settings.toggleShortcut
+        if let toggleHotKey { HotKeyCenter.shared.unregister(toggleHotKey) }
+        toggleHotKey = nil
+        settings.toggleShortcutError = nil
+        guard let modifiers = wanted.carbonModifiers else {
+            activeToggleShortcut = wanted
+            return
+        }
+        toggleHotKey = HotKeyCenter.shared.register(keyCode: HotKeyCenter.Key.space, modifiers: modifiers) { [weak self] in
+            self?.screenManager.toggle()
+        }
+        if toggleHotKey != nil {
+            activeToggleShortcut = wanted
+        } else {
+            // Taken by another app: say so and put the previous shortcut back.
+            Logger.app.error("\(wanted.label) is already taken by another app")
+            settings.toggleShortcutError = "\(wanted.label) is used by another app — kept \(activeToggleShortcut.label)"
+            if let previous = activeToggleShortcut.carbonModifiers {
+                toggleHotKey = HotKeyCenter.shared.register(keyCode: HotKeyCenter.Key.space, modifiers: previous) { [weak self] in
+                    self?.screenManager.toggle()
+                }
+            }
+        }
+    }
+
+    /// The full Settings window (SPEC M9), from the status menu or the in-panel Settings page.
+    func showSettingsWindow() {
+        screenManager.closeAll()
+        let controller = settingsWindow ?? SettingsWindowController(settings: settings, registry: registry)
+        settingsWindow = controller
+        controller.show()
+    }
 
     func applicationWillTerminate(_ notification: Notification) {
         guard !Self.isRunningTests else { return }

@@ -21,6 +21,8 @@ final class HotKeyCenter {
         static let none: UInt32 = 0
         static let command = UInt32(cmdKey)
         static let option = UInt32(optionKey)
+        static let control = UInt32(controlKey)
+        static let shift = UInt32(shiftKey)
         /// The Fn/Globe key (kEventKeyModifierFnMask).
         static let function = UInt32(1 << 17)
     }

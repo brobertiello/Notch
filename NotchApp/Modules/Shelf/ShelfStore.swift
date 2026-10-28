@@ -17,8 +17,10 @@ final class ShelfStore {
     private(set) var thumbnails: [UUID: NSImage] = [:]
     /// Short status line for the page ("AirDrop isn't available", "Couldn't add 1 file").
     private(set) var message: String?
-    /// Items expire this long after being added (SPEC: 1 day by default).
-    let lifetime: TimeInterval
+    /// Items expire this long after being added (SPEC: 1 day by default; Settings › Shelf).
+    var lifetime: TimeInterval {
+        didSet { if isStarted { sweepExpired() } }
+    }
 
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private let now: () -> Date

@@ -311,7 +311,7 @@ private struct AgentSessionDetails: View {
         if items.isEmpty {
             Text("No activity yet")
                 .font(Theme.Fonts.small)
-                .foregroundStyle(Theme.Colors.textQuaternary)
+                .foregroundStyle(Theme.Colors.textTertiary)
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: Theme.Size.agentsActivityGap) {
@@ -319,7 +319,7 @@ private struct AgentSessionDetails: View {
                         HStack(alignment: .firstTextBaseline, spacing: Theme.Size.agentsItemGap) {
                             Text(item.time, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
                                 .font(Theme.Fonts.mono(Theme.FontSize.small))
-                                .foregroundStyle(Theme.Colors.textQuaternary)
+                                .foregroundStyle(Theme.Colors.textTertiary)
                                 .frame(width: Theme.Size.agentsActivityTimeWidth, alignment: .leading)
                             Text(item.text)
                                 .font(Theme.Fonts.small)

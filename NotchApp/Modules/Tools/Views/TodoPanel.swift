@@ -57,7 +57,7 @@ struct TodoPanel: View {
         }
         return HStack(spacing: Theme.Spacing.sm) {
             TextField("New task", text: $draft,
-                      prompt: Text("Add a task").foregroundStyle(Theme.Colors.textQuaternary))
+                      prompt: Text("Add a task").foregroundStyle(Theme.Colors.textTertiary))
                 .textFieldStyle(.plain)
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.Colors.textPrimary)

@@ -53,4 +53,6 @@ Signing: ad-hoc by default. Before M6, set up a stable certificate — see
 - [x] M5 — Home: Today card (date, Open-Meteo weather, next calendar event) and the spec grid
 - [x] M6 — Tools: Pomodoro (ears, notifications), To-do, Clipboard history (Fn+V); focus-on-demand typing (owner checks pending — see docs/DECISIONS.md)
 - [x] M7 — Agents: Claude Code hooks via the notch-hook bridge, permission approvals from the notch, status-line gauges (installed; real approval flow pending owner check)
-- [ ] M8 — Mirror & Web, M9 — Polish (see `docs/BUILD_PLAN.md`)
+- [x] M8 — Mirror (camera only while visible) & Web (persistent WKWebView parked off-screen when closed)
+- [x] M9 — Settings window, tab order, Home card picker, shortcut presets, permissions, full-screen hiding
+- Owner checks pending: see "Pending owner verification" notes in docs/DECISIONS.md

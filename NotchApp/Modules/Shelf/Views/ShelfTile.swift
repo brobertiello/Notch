@@ -18,7 +18,7 @@ struct ShelfTile: View {
                 .truncationMode(.middle)
             Text(item.formattedSize)
                 .font(Theme.Fonts.ui(Theme.FontSize.micro))
-                .foregroundStyle(Theme.Colors.textQuaternary)
+                .foregroundStyle(Theme.Colors.textTertiary)
                 .lineLimit(1)
         }
         .contentShape(Rectangle())

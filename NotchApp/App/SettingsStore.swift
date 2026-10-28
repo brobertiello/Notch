@@ -13,6 +13,9 @@ final class SettingsStore {
         static let hideOverFullScreen = "hideOverFullScreen"
         static let showOnExternalDisplays = "showOnExternalDisplays"
         static let didApplyLaunchAtLoginDefault = "didApplyLaunchAtLoginDefault"
+        static let tabOrder = "tabOrder"
+        static let hiddenHomeCards = "hiddenHomeCards"
+        static let toggleShortcut = "toggleShortcut"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -33,6 +36,20 @@ final class SettingsStore {
     }
     /// Mirrors `SMAppService.mainApp`; the system is the source of truth.
     private(set) var launchAtLogin: Bool
+    /// User's tab order (SPEC M9 "reorder tabs"); modules not listed keep their registration order.
+    var tabOrder: [ModuleID] {
+        didSet { defaults.set(tabOrder.map(\.rawValue), forKey: Key.tabOrder) }
+    }
+    /// Modules whose Home card is hidden (SPEC M9 "choose Home cards").
+    var hiddenHomeCards: Set<ModuleID> {
+        didSet { defaults.set(hiddenHomeCards.map(\.rawValue).sorted(), forKey: Key.hiddenHomeCards) }
+    }
+    var toggleShortcut: ToggleShortcut {
+        didSet { defaults.set(toggleShortcut.rawValue, forKey: Key.toggleShortcut) }
+    }
+    /// Set when the chosen shortcut couldn't be registered (another app owns it); shown in
+    /// Settings › Shortcuts. The previous shortcut stays active.
+    var toggleShortcutError: String?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -40,6 +57,9 @@ final class SettingsStore {
         openOnHover = defaults.object(forKey: Key.openOnHover) as? Bool ?? false
         hideOverFullScreen = defaults.object(forKey: Key.hideOverFullScreen) as? Bool ?? true
         showOnExternalDisplays = defaults.object(forKey: Key.showOnExternalDisplays) as? Bool ?? false
+        tabOrder = (defaults.stringArray(forKey: Key.tabOrder) ?? []).compactMap(ModuleID.init(rawValue:))
+        hiddenHomeCards = Set((defaults.stringArray(forKey: Key.hiddenHomeCards) ?? []).compactMap(ModuleID.init(rawValue:)))
+        toggleShortcut = defaults.string(forKey: Key.toggleShortcut).flatMap(ToggleShortcut.init(rawValue:)) ?? .fnSpace
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 
@@ -70,4 +90,30 @@ final class SettingsStore {
 
 extension Logger {
     static let app = Logger(subsystem: "com.brobertiello.notch", category: "app")
+}
+
+/// Choices for the global show/hide shortcut (Carbon hot keys, no permission needed).
+/// Fn+Space is the default: ⌥Space is commonly taken (it is on the owner's Mac).
+enum ToggleShortcut: String, CaseIterable, Sendable {
+    // (No ⌃⌥Space: macOS uses it to switch input sources.)
+    case fnSpace, optionSpace, commandShiftSpace, off
+
+    var label: String {
+        switch self {
+        case .fnSpace: "Fn Space"
+        case .optionSpace: "⌥ Space"
+        case .commandShiftSpace: "⇧⌘ Space"
+        case .off: "Off"
+        }
+    }
+
+    /// Carbon modifier mask, or nil when off.
+    var carbonModifiers: UInt32? {
+        switch self {
+        case .fnSpace: HotKeyCenter.Modifier.function
+        case .optionSpace: HotKeyCenter.Modifier.option
+        case .commandShiftSpace: HotKeyCenter.Modifier.command | HotKeyCenter.Modifier.shift
+        case .off: nil
+        }
+    }
 }

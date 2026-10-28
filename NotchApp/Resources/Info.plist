@@ -24,6 +24,11 @@
 	<string>public.app-category.utilities</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoadsInWebContent</key>
+		<true/>
+	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Notch controls Spotify and Music to show what's playing and to play, pause and skip.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>

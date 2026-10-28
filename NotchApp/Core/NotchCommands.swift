@@ -7,6 +7,11 @@ import Foundation
 enum NotchCommands {
     static let openTab = Notification.Name("NotchCommands.openTab")
     static let close = Notification.Name("NotchCommands.close")
+    static let settingsWindow = Notification.Name("NotchCommands.settingsWindow")
+
+    static func openSettingsWindow() {
+        NotificationCenter.default.post(name: settingsWindow, object: nil)
+    }
 
     static func open(_ tab: ModuleID) {
         NotificationCenter.default.post(name: openTab, object: nil, userInfo: ["tab": tab.rawValue])

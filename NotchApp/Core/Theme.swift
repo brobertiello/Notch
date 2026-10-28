@@ -64,6 +64,7 @@ enum Theme {
             "agents.commandBg": 0x0A0A0B,
             "agents.commandText": 0xE6E6EA,
             "agents.dotHalo": 0x3A2B10,
+            "mirror.previewBg": 0x1E2328,
         ]
 
         private static func token(_ path: String) -> Color {
@@ -137,6 +138,8 @@ enum Theme {
         static let agentsCommandBg = token("agents.commandBg")
         static let agentsCommandText = token("agents.commandText")
         static let agentsDotHalo = token("agents.dotHalo")
+        /// Mirror page camera area (behind the placeholder / before the first frame).
+        static let mirrorPreviewBg = token("mirror.previewBg")
     }
 
     enum FontSize {
@@ -186,6 +189,8 @@ enum Theme {
         static let albumArtSmall: CGFloat = 5
         static let albumArt: CGFloat = 12
         static let albumArtLarge: CGFloat = 16
+        /// Web page's live web view frame.
+        static let webView: CGFloat = 14
     }
 
     enum Spacing {
@@ -334,6 +339,17 @@ enum Theme {
         /// Width of the ring around the pulsing "needs you" dot, and how far it grows per pulse.
         static let agentsDotHalo: CGFloat = 3
         static let agentsPulseScale: CGFloat = 1.5
+
+        /// Web page bookmark chips and the address bar's "Go" button.
+        static let webChipPaddingV: CGFloat = 5
+        static let webChipPaddingH: CGFloat = 10
+        static let webGoPaddingH: CGFloat = 14
+
+        /// Mirror page: gap between the camera area and the side column, the column's width,
+        /// and the placeholder's video glyph.
+        static let mirrorGap: CGFloat = 14
+        static let mirrorSideWidth: CGFloat = 230
+        static let mirrorGlyph: CGFloat = 40
     }
 
     enum Motion {

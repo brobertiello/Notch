@@ -102,6 +102,8 @@ final class NotchWindowController {
     }
 
     func open(tab: ModuleID? = nil) {
+        // Hidden over a full-screen app: opening invisibly would swallow Esc/⌘N there.
+        guard !isHidden else { return }
         if let tab { model.select(tab) }
         guard model.mode != .expanded else { return }
         // Close other screens' panels first so their Esc/⌘N hot keys are released before
@@ -110,11 +112,16 @@ final class NotchWindowController {
         expandedAt = Date()
         apply(mode: .expanded, activity: activityCenter.current, animated: true)
         installCloseTriggers()
+        // VoiceOver can only reach a key window; for its users the panel takes focus on open.
+        if NSWorkspace.shared.isVoiceOverEnabled {
+            panel.beginTextInput()
+            NSAccessibility.post(element: panel, notification: .focusedUIElementChanged)
+        }
     }
 
     /// Hover preview. Only from the closed state; the full panel takes precedence.
     func peek() {
-        guard model.mode == .closed else { return }
+        guard model.mode == .closed, !isHidden else { return }
         apply(mode: .peek, activity: activityCenter.current, animated: true)
     }
 
@@ -126,11 +133,33 @@ final class NotchWindowController {
         apply(mode: .closed, activity: activityCenter.current, animated: true)
     }
 
+    /// Hidden over a full-screen app: the panel is ordered out (and closed if it was open).
+    func setHidden(_ hidden: Bool) {
+        guard hidden != isHidden else { return }
+        isHidden = hidden
+        if hidden {
+            close()
+            panel.orderOut(nil)
+        } else {
+            panel.orderFrontRegardless()
+        }
+    }
+
+    private(set) var isHidden = false
+
     func toggle() {
         if isExpanded { close() } else { open() }
     }
 
     func tearDown() {
+        // Close first (no animation) so the open page's onDisappear/dismantle run: the camera
+        // stops and the web view is parked rather than left in a dead panel.
+        if model.mode != .closed {
+            removeCloseTriggers()
+            panel.endTextInput()
+            apply(mode: .closed, activity: activityCenter.current, animated: false)
+            hostingView.layoutSubtreeIfNeeded()
+        }
         activityLoop?.cancel()
         removeCloseTriggers()
         hoverCloseTask?.cancel()

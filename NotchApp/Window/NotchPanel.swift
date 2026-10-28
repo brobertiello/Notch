@@ -1,4 +1,5 @@
 import AppKit
+import WebKit
 
 /// Borderless, non-activating panel that sits over the hardware notch.
 ///
@@ -66,8 +67,15 @@ final class NotchPanel: NSPanel {
             if !onTextInput, wantsKeyForTextInput {
                 DispatchQueue.main.async { [weak self] in self?.endTextInput() }
             }
+        case .keyDown where wantsKeyForTextInput && Self.isAppCommand(event):
+            // ⌘Q/⌘H/⌘W/⌘M/⌘, meant for another app must not quit or hide Notch while it has
+            // the keyboard for typing.
+            break
         case .keyDown where wantsKeyForTextInput && !isComposing:
-            let ends = event.keyCode == 36 || event.keyCode == 76 || event.keyCode == 53 // Return, Enter, Esc
+            let isReturn = event.keyCode == 36 || event.keyCode == 76
+            let isEscape = event.keyCode == 53
+            // In a web page Return is just typing (comments, editors); only Esc hands focus back.
+            let ends = isEscape || (isReturn && !((firstResponder as? NSView).map(Self.isInWebView) ?? false))
             super.sendEvent(event)
             // Let the field's onSubmit run first, then give the keyboard back.
             if ends { DispatchQueue.main.async { [weak self] in self?.endTextInput() } }
@@ -77,8 +85,23 @@ final class NotchPanel: NSPanel {
     }
 
     /// An input method (Japanese, Chinese, …) has uncommitted text: Return/Esc belong to it.
+    /// NSTextInputClient covers text fields and web pages alike.
     private var isComposing: Bool {
-        (firstResponder as? NSTextView)?.hasMarkedText() ?? false
+        (firstResponder as? NSTextInputClient)?.hasMarkedText() ?? false
+    }
+
+    private static func isInWebView(_ view: NSView) -> Bool {
+        var current: NSView? = view
+        while let candidate = current {
+            if candidate is WKWebView { return true }
+            current = candidate.superview
+        }
+        return false
+    }
+
+    private static func isAppCommand(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.contains(.command) else { return false }
+        return ["q", "h", "w", "m", ","].contains(event.charactersIgnoringModifiers?.lowercased() ?? "")
     }
 
     override func resignKey() {
@@ -91,6 +114,8 @@ final class NotchPanel: NSPanel {
         while let candidate = current {
             if let field = candidate as? NSTextField, field.isEditable { return true }
             if let text = candidate as? NSTextView, text.isEditable { return true }
+            // Web pages need the keyboard (forms, page search, arrow-key scrolling).
+            if candidate is WKWebView { return true }
             current = candidate.superview
         }
         return false

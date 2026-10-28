@@ -255,7 +255,7 @@ struct HookInstallerMergeTests {
     @Test func statusLineCanBeAddedAfterHooks() throws {
         let hooksOnly = try merge("{}", statusLine: false)
         let both = try merge(hooksOnly, statusLine: true)
-        let object = try #require(try parse(both) as? [String: Any])
+        let object = try parse(both)
         #expect(object["statusLine"] != nil)
         #expect(try merge(both, statusLine: true) == both)
     }

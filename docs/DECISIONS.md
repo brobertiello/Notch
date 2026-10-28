@@ -386,3 +386,75 @@ held request being dropped by a parallel tool's PreToolUse.
 **Pending owner verification:** approve a real permission prompt from the closed notch in a
 terminal session (and whether the terminal shows its own prompt while Notch holds it — tune
 `permissionHold`); two sessions at once; Jump to terminal; Always allow writing the rule.
+
+## 2026-10-27 — M8 Mirror & Web
+
+**Web view parking.** One `WKWebView` (named persistent `WKWebsiteDataStore`, so logins survive)
+is created the first time the Web page appears and lives until the module is disabled. When the
+page goes away (tab switch or the panel closing) it's moved into a hidden, transparent,
+mouse-ignoring off-screen window instead of being destroyed — still "in a window" for WebKit, so
+pages and audio keep running while the notch is closed. Links that open new windows load in
+place (single tab). `NSAllowsArbitraryLoadsInWebContent` lets plain-http pages load.
+Clicking into a web page makes the panel key (like a text field) because pages need the keyboard.
+
+**Address field** (`WebAddress.resolve`, tested): explicit http/https/file/about URLs; localhost,
+IPv4 and `[IPv6]` → http; things that look like a domain (non-empty labels, 2+ letter TLD) →
+https; everything else (incl. "3.14", "user@example.com", javascript:/data:/ftp:) → search with the
+engine from Settings (DuckDuckGo default; Google, Bing, Kagi). `+` is percent-encoded so "c++"
+isn't searched as "c  ". Bookmarks (prototype's four by default) and the engine persist.
+
+**Mirror camera** is created lazily, started only from the page's Start button, and stopped on
+the page's `onDisappear` (tab switch or panel close) on a dedicated session queue — the M8
+"camera light off within a second" path. Disabling the module tears the session down. Preview is
+an `AVCaptureVideoPreviewLayer`, mirrored by default (setting persisted).
+
+**M8 verified live:** a test page whose script updates its title kept running after the panel
+closed (parked off-screen; WebKit throttles hidden timers to ~1 Hz, which doesn't stop audio).
+Idle CPU stays 0.0% with a parked page. Camera light / real audio are owner checks.
+
+## 2026-10-27 — M9 Polish
+
+**Settings window** is an AppKit `NSWindow` hosting SwiftUI (`SettingsWindowController`) rather
+than the SwiftUI `Settings` scene, which an accessory app can't reliably open. Native macOS styling
+(sidebar + grouped forms) — the token rule is for the dark notch panel. Sections: General, Pages
+(module switches, tab order, Home cards), one pane per module (weather city lookup via
+CLGeocoder, shelf lifetime, Pomodoro sound, clipboard pause/clear, search engine + bookmarks,
+Claude Code hooks with the same review-then-install flow, mirror flip, media source), Permissions
+(live status + System Settings deep links), Shortcuts, About. Opened from the status menu and from
+"More Settings…" on the in-panel Settings page. It's ordered front explicitly because cooperative
+activation can refuse an accessory app (programmatic opens may still land behind the front app;
+opening from a click is fine).
+
+**Tab order** is a persisted list; tabs sort by it within each side (unlisted modules keep their
+registration order), moves step over disabled modules, Home stays first and Settings last.
+**Home cards** can be hidden per module. **Toggle shortcut** is a preset (Fn Space default, ⌥ Space,
+⌃⌥ Space, ⇧⌘ Space, Off) re-registered live — Carbon hot keys can't record arbitrary Fn combos, so
+presets instead of a free recorder.
+
+**Full-screen hiding** (`FullScreenWatcher`): on active-space / frontmost-app changes (+0.35 s for
+the space animation) it checks whether the frontmost app has a layer-0 window covering a display
+(CGWindowList bounds vs CGDisplayBounds, ±1 pt); those displays' panels are closed and ordered
+out. No polling; window bounds need no screen-recording permission.
+
+**M8/M9 independent review + accessibility pass (2026-10-27)** — fixed:
+- A panel hidden over a full-screen app can no longer be opened/peeked invisibly (that left Esc and
+  ⌘1–⌘8 swallowed in the full-screen app); the active controller skips hidden panels.
+- Full-screen detection considers every app's covering window per display (not just the frontmost
+  app), re-checks after display changes and again ~1 s after a space change.
+- Web pages: Return is typing, not "done" (only Esc/outside click/close hands focus back); input-
+  method composition is detected via NSTextInputClient (web pages too); ⌘Q/⌘H/⌘W/⌘M/⌘, are swallowed
+  while the panel has the keyboard; camera/mic capture is always denied (a parked page can't keep
+  them on); element full screen is off; the web view attaches when its container joins a window
+  (fixes an empty page after switching tabs) and only the current host parks it.
+- Camera stops on display sleep, screen lock and system sleep; removing a display closes its panel
+  without animation first so pages tear down (camera stops, web view parks).
+- ⌘, opens the real Settings window (the placeholder Settings scene's command is replaced). The
+  window opens on the current space and returns focus to the previous app when closed.
+- Toggle shortcut: a preset that can't be registered keeps the previous one and says so in
+  Settings › Shortcuts; the ⌃⌥Space preset was removed (macOS's input-source switch).
+- Accessibility: text using `textQuaternary` (3.1–4.0:1) for real content now uses `textTertiary`
+  (≥4.6:1 on every surface; quaternary remains only for disabled states); VoiceOver users get keyboard
+  focus in the panel when it opens; duplicate "Flip horizontally" readout removed.
+- Not done (documented): web file upload/JS alerts/downloads; driving the camera from the
+  controller's mode instead of the page's onDisappear (accepting a camera permission prompt closes
+  the panel, so the user presses Start again).

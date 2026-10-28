@@ -11,6 +11,8 @@ final class ScreenManager {
     private var controllers: [CGDirectDisplayID: NotchWindowController] = [:]
     private var screenObserver: NSObjectProtocol?
     private var commandObservers: [NSObjectProtocol] = []
+    private let fullScreen = FullScreenWatcher()
+    private var hideLoop: ObservationLoop?
     private var settingsLoop: ObservationLoop?
 
     init(registry: ModuleRegistry, activityCenter: ActivityCenter, settings: SettingsStore) {
@@ -29,6 +31,11 @@ final class ScreenManager {
         settingsLoop = ObservationLoop(read: { [weak self] in _ = self?.settings.showOnExternalDisplays }) { [weak self] in
             self?.rebuild()
         }
+        fullScreen.onChange = { [weak self] _ in self?.applyFullScreenHiding() }
+        hideLoop = ObservationLoop(read: { [weak self] in _ = self?.settings.hideOverFullScreen }) { [weak self] in
+            self?.syncFullScreenWatching()
+        }
+        syncFullScreenWatching()
         let center = NotificationCenter.default
         commandObservers = [
             center.addObserver(forName: NotchCommands.openTab, object: nil, queue: .main) { [weak self] note in
@@ -45,19 +52,34 @@ final class ScreenManager {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
         commandObservers.forEach(NotificationCenter.default.removeObserver)
         commandObservers = []
+        hideLoop?.cancel()
+        fullScreen.stop()
         settingsLoop?.cancel()
         controllers.values.forEach { $0.tearDown() }
         controllers.removeAll()
     }
 
-    /// The panel on the screen under the mouse, else the first one.
+    /// The panel on the screen under the mouse, else the first one — skipping panels hidden over
+    /// a full-screen app.
     var activeController: NotchWindowController? {
+        let visible = controllers.filter { !$0.value.isHidden }
         let mouse = NSEvent.mouseLocation
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }),
-           let id = screen.displayID, let controller = controllers[id] {
+           let id = screen.displayID, let controller = visible[id] {
             return controller
         }
-        return controllers.values.first { $0.model.geometry.hasHardwareNotch } ?? controllers.values.first
+        return visible.values.first { $0.model.geometry.hasHardwareNotch } ?? visible.values.first
+    }
+
+    /// Watches for full-screen apps only while "Hide over full-screen apps" is on.
+    private func syncFullScreenWatching() {
+        if settings.hideOverFullScreen { fullScreen.start() } else { fullScreen.stop() }
+        applyFullScreenHiding()
+    }
+
+    private func applyFullScreenHiding() {
+        let hidden = settings.hideOverFullScreen ? fullScreen.fullScreenDisplays : []
+        for (id, controller) in controllers { controller.setHidden(hidden.contains(id)) }
     }
 
     func closeAll() {
@@ -89,12 +111,14 @@ final class ScreenManager {
                     self?.controllers.values.filter { $0 !== opened }.forEach { $0.close() }
                 }
                 controllers[id] = controller
+                controller.setHidden(settings.hideOverFullScreen && fullScreen.fullScreenDisplays.contains(id))
             }
         }
         for (id, controller) in controllers where !seen.contains(id) {
             controller.tearDown()
             controllers[id] = nil
         }
+        if settings.hideOverFullScreen { fullScreen.check() } // display layout changed
     }
 }
 

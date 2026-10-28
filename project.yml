@@ -58,6 +58,8 @@ targets:
         NSCameraUsageDescription: Notch shows a camera preview on the Mirror page.
         NSCalendarsFullAccessUsageDescription: Notch shows your next calendar event on the Home page.
         NSLocationWhenInUseUsageDescription: Notch uses your location for the weather on the Home page.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoadsInWebContent: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.brobertiello.notch

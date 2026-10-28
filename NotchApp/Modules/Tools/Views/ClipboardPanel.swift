@@ -88,7 +88,7 @@ private struct ClipboardRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(isCopied ? "Copied" : tag)
                     .font(Theme.Fonts.ui(Theme.FontSize.micro))
-                    .foregroundStyle(isCopied ? Theme.Colors.statusDone : Theme.Colors.textQuaternary)
+                    .foregroundStyle(isCopied ? Theme.Colors.statusDone : Theme.Colors.textTertiary)
                     .lineLimit(1)
                     .fixedSize()
             }

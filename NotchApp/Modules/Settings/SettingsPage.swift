@@ -36,7 +36,13 @@ struct SettingsPage: View {
 
                 Card {
                     VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-                        SectionTitle(title: "Closed-notch priority")
+                        HStack {
+                            SectionTitle(title: "Closed-notch priority")
+                            Spacer(minLength: 0)
+                            Button("More Settings…") { NotchCommands.openSettingsWindow() }
+                                .buttonStyle(PeekButtonStyle())
+                                .accessibilityHint("Opens the full Settings window")
+                        }
                         ForEach(Array(LiveActivity.Kind.allCases.enumerated()), id: \.element) { index, kind in
                             PriorityRow(rank: index + 1, kind: kind)
                         }
@@ -74,7 +80,7 @@ private struct SettingRow: View {
             if let sideLabel {
                 Text(sideLabel)
                     .font(Theme.Fonts.caption)
-                    .foregroundStyle(Theme.Colors.textQuaternary)
+                    .foregroundStyle(Theme.Colors.textTertiary)
                     .frame(width: Theme.Size.sideLabel, alignment: .leading)
                     .accessibilityHidden(true)
             }
@@ -100,7 +106,7 @@ private struct PriorityRow: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.md) {
-            Text("\(rank)").font(Theme.Fonts.mono(Theme.FontSize.small)).foregroundStyle(Theme.Colors.textQuaternary)
+            Text("\(rank)").font(Theme.Fonts.mono(Theme.FontSize.small)).foregroundStyle(Theme.Colors.textTertiary)
             Text(kind == .agentDone ? "\(kind.displayName) (\(Int(Theme.Motion.agentDoneDisplay))s)" : kind.displayName)
                 .font(Theme.Fonts.small)
             Spacer(minLength: 0)

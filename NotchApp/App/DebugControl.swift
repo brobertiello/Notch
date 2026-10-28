@@ -105,6 +105,11 @@ final class DebugControl {
             case "deny": store.decide(first, .deny)
             default: break
             }
+        case "settingswindow": NotchCommands.openSettingsWindow()
+        case "web":
+            guard let browser = (registry.module(.web) as? WebModule)?.browser else { break }
+            if argument.hasPrefix("go:") { browser.go(String(argument.dropFirst(3))) }
+            Logger.app.notice("web: title=\(browser.title, privacy: .public) parked=\(browser.webView?.window?.contentView?.frame.minX ?? -1 == 0 && browser.webView?.window?.alphaValue == 0, privacy: .public)")
         case "dragtarget":
             let zone: DropZone? = argument == "keep" ? .keepOnShelf : argument == "airdrop" ? .airDrop : nil
             screenManager.activeController?.debugShowDragTarget(zone)

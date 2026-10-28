@@ -21,6 +21,16 @@ final class ShelfModule: NotchModule, FileDropHandling {
     }
 
     func start() { store.start() }
+
+    /// Settings › Shelf: item lifetime in hours (saved; applies immediately).
+    var lifetimeHours: Double {
+        get { store.lifetime / 3600 }
+        set {
+            let hours = max(1, newValue)
+            UserDefaults.standard.set(hours, forKey: Self.lifetimeHoursKey)
+            store.lifetime = hours * 3600
+        }
+    }
     func stop() { store.stop() }
 
     func pageView() -> AnyView { AnyView(ShelfPage(store: store)) }
