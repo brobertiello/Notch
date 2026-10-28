@@ -269,3 +269,68 @@ Today card. `HomePage` lays out every enabled module's Home card with `HomeGrid`
 auto-flow on 1.35fr/1fr/1fr columns, 200 pt rows — in the SPEC order Now playing · Today ·
 Pomodoro · Claude agents (span 2, via `NotchModule.homeCardSpan`) · Shelf. Web and Mirror have no
 Home card (SPEC). This replaces the M3-era per-row `homeCardWeight`.
+
+## 2026-10-27 — M6 Tools: Pomodoro, To-do, Clipboard; notch click closes
+
+**Clicking the notch closes the open panel** (owner request): the header's camera-housing spacer
+is a tap target (and an accessibility "Close" button).
+
+**Pomodoro** is the pure `PomodoroMachine` (end-date based, unit-tested) wrapped by `PomodoroTimer`,
+which schedules one wake-up at the end of the running phase instead of ticking every second;
+countdown views redraw at 1 Hz only while visible and running. Phases advance automatically and
+stop (the user starts the next one); a notification (+ default sound unless `pomodoroSound` is
+false) marks each transition; permission is requested the first time a timer starts. Pause/reset/
+mode change settle a phase that has just run out first, so a session can't be lost to a pause in
+the same instant. Disabling Tools pauses a running phase. Today's focus count is persisted per day.
+
+**Clipboard shortcut is Fn+V, not the spec's ⌘⇧V**: a global ⌘⇧V hot key would swallow "Paste and
+Match Style" in every app. Fn+V matches the Fn+Space toggle; registered only while Tools is on.
+
+**Clipboard history** polls `changeCount` every 0.5 s (timer tolerance 0.2 s) only while the module
+runs and not paused — the app's one intentional poll. Skips nspasteboard.org concealed/transient/
+auto-generated markers (and 1Password's own type) and anything copied while a password manager is
+frontmost. Kinds: file, link (single http/https/mailto/ftp URL), code (from code apps or code-like
+text), text, image (full PNG kept so copying back restores it). Newest first, identical entries move
+to the top, capped at 50, saved to `Application Support/Notch/clipboard.json`. Copying an item back
+updates the change count so it isn't re-captured. ⌥-click pastes into the front app by posting ⌘V,
+which needs Accessibility; without it the system prompt is shown (with ad-hoc signing the grant
+resets on every rebuild — set up stable signing).
+
+**To-do** is a JSON file (`todos.json`) rather than SwiftData — simpler, testable, and enough for a
+personal list; an unreadable file is moved aside instead of being overwritten.
+
+**Focus on demand** is handled in `NotchPanel.sendEvent`: a mouse-down on an editable text field
+makes the panel key; Return/Enter (after the field's submit runs), closing the panel, or the panel
+resigning key hands the keyboard back. No view needs focus code.
+
+**Module → window commands** go through `NotchCommands` notifications (open a tab, close), which
+`ScreenManager` handles, so modules don't depend on the window layer.
+
+**M6 independent review + tests (2026-10-27)** — fixed:
+- *Focus hand-back:* `resignKey()` doesn't move keyboard focus, so `endTextInput()` now orders the
+  panel out and back in, which makes the window server return key status to the active app
+  (verified the panel stops being key; typing into the front app afterwards is an owner check).
+  Clicks on anything other than a text field, tab switches (⌘N) and Esc end editing; hover never
+  collapses the panel while typing.
+- *Input methods:* Return/Esc are left to the field while an IME has marked text, and the global
+  Esc-closes-panel hot key is suspended while a field is being edited.
+- *Clipboard privacy:* secret-looking single tokens (12–128 chars, ≥3 character classes, not a URL
+  or path) are shown but never written to disk; when the clipboard is emptied within 3 minutes of a
+  copy (password-manager auto-clear) that newest entry is dropped; `clipboard.json` and images are
+  0600/0700 and excluded from Time Machine; pause is persisted.
+- *Clipboard images* are no longer base64'd into `clipboard.json` on every save: each is written
+  once to `ClipboardImages/<id>.png` at capture (orphans deleted on save), capped at 25 MB, and the
+  list shows a ≤128 px thumbnail instead of decoding the full image.
+- *Clipboard correctness:* URL-only pasteboards are captured as links; nothing is saved before
+  `start()`; the same text copied from different apps is one entry; the code/prose heuristic
+  recognises shell commands, calls, markup and SQL and leaves prose and lists as text.
+- *Pomodoro:* the daily count refreshes at midnight (`NSCalendarDayChanged`); disabling Tools
+  counts a phase that just ended before pausing; the timer state persists across quit/relaunch
+  (restored paused).
+- *To-do:* any read error (not just bad JSON) moves the file aside under a unique name.
+- *Notch click:* a click within 0.5 s of the panel opening doesn't close it (double-click).
+- Note: in zsh `log` is a builtin — use `/usr/bin/log show` to read the app's unified logs.
+
+**Pending owner verification:** typing a to-do and then typing in the front app (focus returns);
+⌥-click paste (needs Accessibility — set up stable signing first); clicking the notch to close;
+Fn+V; a password-manager copy not appearing.

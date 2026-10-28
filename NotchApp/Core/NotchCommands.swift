@@ -1,0 +1,18 @@
+import Foundation
+
+/// Lets modules ask the window layer to open or close the panel without depending on it
+/// (e.g. the clipboard shortcut opens the Tools tab; a paste closes the panel). `ScreenManager`
+/// listens and acts on the active screen's panel.
+@MainActor
+enum NotchCommands {
+    static let openTab = Notification.Name("NotchCommands.openTab")
+    static let close = Notification.Name("NotchCommands.close")
+
+    static func open(_ tab: ModuleID) {
+        NotificationCenter.default.post(name: openTab, object: nil, userInfo: ["tab": tab.rawValue])
+    }
+
+    static func closePanel() {
+        NotificationCenter.default.post(name: close, object: nil)
+    }
+}

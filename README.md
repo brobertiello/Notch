@@ -51,4 +51,5 @@ Signing: ad-hoc by default. Before M6, set up a stable certificate — see
 - [x] M3 — Media: adapter + fallbacks, Home card, Media page, ears, peek. Verified live with Spotify, YouTube in Chrome and Apple Music radio (Music "Up next" unverified: no library playlist to test with)
 - [x] M4 — Shelf, AirDrop, drag target (real Finder/Mail/AirDrop drags pending owner check — see docs/DECISIONS.md)
 - [x] M5 — Home: Today card (date, Open-Meteo weather, next calendar event) and the spec grid
-- [ ] M6 — Tools … M9 — Polish (see `docs/BUILD_PLAN.md`)
+- [x] M6 — Tools: Pomodoro (ears, notifications), To-do, Clipboard history (Fn+V); focus-on-demand typing (owner checks pending — see docs/DECISIONS.md)
+- [ ] M7 — Agents … M9 — Polish (see `docs/BUILD_PLAN.md`)

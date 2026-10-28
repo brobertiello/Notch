@@ -52,6 +52,9 @@ enum Theme {
             "dropZone.bgActive": 0x1C1C20,
             "airdropActive.border": 0xA9D0FF,
             "airdropActive.bg": 0x15263A,
+            "todo.checkboxBorder": 0x5A5A62,
+            "clipboard.text": 0xD7D7DC,
+            "clipboard.copiedBg": 0x16241A,
         ]
 
         private static func token(_ path: String) -> Color {
@@ -108,6 +111,11 @@ enum Theme {
         /// AirDrop zone under the cursor.
         static let airdropActiveBorder = token("airdropActive.border")
         static let airdropActiveBg = token("airdropActive.bg")
+        /// Outline of an unchecked to-do checkbox.
+        static let todoCheckboxBorder = token("todo.checkboxBorder")
+        /// Clipboard history row text; `copiedBg` tints the row that was just copied.
+        static let clipboardText = token("clipboard.text")
+        static let clipboardCopiedBg = token("clipboard.copiedBg")
     }
 
     enum FontSize {
@@ -120,6 +128,8 @@ enum Theme {
         static let title: CGFloat = 15
         static let headline: CGFloat = 22
         static let display: CGFloat = 30
+        /// Pomodoro Home card countdown.
+        static let timerMedium: CGFloat = 20
         static let timerLarge: CGFloat = 34
     }
 
@@ -138,6 +148,7 @@ enum Theme {
         static var title: Font { ui(FontSize.title) }
         static var headline: Font { ui(FontSize.headline) }
         static var display: Font { ui(FontSize.display) }
+        static var timerMedium: Font { mono(FontSize.timerMedium, weight: .semibold) }
         static var timerLarge: Font { mono(FontSize.timerLarge, weight: .semibold) }
     }
 
@@ -244,6 +255,36 @@ enum Theme {
         static let dropZoneGlyph: CGFloat = 16
         static let dropZoneActiveScale: CGFloat = 1.03
         static let dropZoneInactiveOpacity: CGFloat = 0.6
+
+        /// Pomodoro rings: outer size and stroke (the stroke is inset by its width, as in the prototype SVGs).
+        static let pomodoroRingEar: CGFloat = 18
+        static let pomodoroRingEarStroke: CGFloat = 3
+        static let pomodoroRingPeek: CGFloat = 36
+        static let pomodoroRingPeekStroke: CGFloat = 4
+        static let pomodoroRingHome: CGFloat = 96
+        static let pomodoroRingHomeStroke: CGFloat = 6
+        static let pomodoroRingPage: CGFloat = 170
+        static let pomodoroRingPageStroke: CGFloat = 8
+        /// Space between the phase chips and the Tools-page ring.
+        static let pomodoroRingPageGap: CGFloat = 26
+        static let pomodoroChipPaddingV: CGFloat = 5
+        static let pomodoroButtonPaddingV: CGFloat = 9
+        static let pomodoroButtonPaddingH: CGFloat = 22
+        static let pomodoroButtonGap: CGFloat = 8
+        static let pomodoroHomeButtonPaddingH: CGFloat = 14
+
+        static let todoCheckbox: CGFloat = 16
+        static let todoCheckboxBorder: CGFloat = 1.5
+        static let todoCheckboxRadius: CGFloat = 5
+        static let todoCheckGlyph: CGFloat = 8
+        static let todoRowPaddingV: CGFloat = 7
+        static let todoRowGap: CGFloat = 2
+        static let todoInputHeight: CGFloat = 32
+
+        static let clipboardRowPaddingV: CGFloat = 9
+        static let clipboardItemGap: CGFloat = 8
+        static let clipboardThumbnail: CGFloat = 16
+        static let clipboardThumbnailRadius: CGFloat = 4
     }
 
     enum Motion {

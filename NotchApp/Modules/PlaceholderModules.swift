@@ -43,8 +43,6 @@ final class PlaceholderModule: NotchModule {
     /// Module order = tab order within each side (SPEC §2.1); real modules come first in AppDelegate.
     static func all() -> [PlaceholderModule] {
         [
-            PlaceholderModule(id: .tools, title: "Tools", icon: "timer", summary: "Pomodoro, to-do, clipboard history", tabSide: .left, milestone: "M6",
-                              hasHomeCard: true),
             PlaceholderModule(id: .agents, title: "Agents", icon: "sparkles", summary: "Claude Code sessions via hooks", tabSide: .right, milestone: "M7",
                               hasHomeCard: true, homeCardSpan: 2),
             PlaceholderModule(id: .web, title: "Web", icon: "globe", summary: "Persistent mini browser", tabSide: .right, milestone: "M8"),

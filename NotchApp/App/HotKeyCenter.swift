@@ -12,6 +12,7 @@ final class HotKeyCenter {
     enum Key {
         static let escape = UInt32(kVK_Escape)
         static let space = UInt32(kVK_Space)
+        static let v = UInt32(kVK_ANSI_V)
         static let digits: [UInt32] = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
                                        kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8].map(UInt32.init)
     }

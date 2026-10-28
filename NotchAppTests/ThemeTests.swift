@@ -110,6 +110,9 @@ struct ThemeTests {
             "dropZone.bgActive": Theme.Colors.dropZoneBgActive,
             "airdropActive.border": Theme.Colors.airdropActiveBorder,
             "airdropActive.bg": Theme.Colors.airdropActiveBg,
+            "todo.checkboxBorder": Theme.Colors.todoCheckboxBorder,
+            "clipboard.text": Theme.Colors.clipboardText,
+            "clipboard.copiedBg": Theme.Colors.clipboardCopiedBg,
         ]
         #expect(Set(constants.keys) == Set(Theme.Colors.hex.keys))
         for (path, color) in constants {
@@ -130,6 +133,7 @@ struct ThemeTests {
         "font.size.title": Theme.FontSize.title,
         "font.size.headline": Theme.FontSize.headline,
         "font.size.display": Theme.FontSize.display,
+        "font.size.timerMedium": Theme.FontSize.timerMedium,
         "font.size.timerLarge": Theme.FontSize.timerLarge,
 
         "radius.notchClosedBottom": Theme.Radius.notchClosedBottom,
@@ -220,6 +224,31 @@ struct ThemeTests {
         "size.dropZone.glyph": Theme.Size.dropZoneGlyph,
         "size.dropZone.activeScale": Theme.Size.dropZoneActiveScale,
         "size.dropZone.inactiveOpacity": Theme.Size.dropZoneInactiveOpacity,
+        "size.pomodoro.ringEar": Theme.Size.pomodoroRingEar,
+        "size.pomodoro.ringEarStroke": Theme.Size.pomodoroRingEarStroke,
+        "size.pomodoro.ringPeek": Theme.Size.pomodoroRingPeek,
+        "size.pomodoro.ringPeekStroke": Theme.Size.pomodoroRingPeekStroke,
+        "size.pomodoro.ringHome": Theme.Size.pomodoroRingHome,
+        "size.pomodoro.ringHomeStroke": Theme.Size.pomodoroRingHomeStroke,
+        "size.pomodoro.ringPage": Theme.Size.pomodoroRingPage,
+        "size.pomodoro.ringPageStroke": Theme.Size.pomodoroRingPageStroke,
+        "size.pomodoro.ringPageGap": Theme.Size.pomodoroRingPageGap,
+        "size.pomodoro.chipPaddingV": Theme.Size.pomodoroChipPaddingV,
+        "size.pomodoro.buttonPaddingV": Theme.Size.pomodoroButtonPaddingV,
+        "size.pomodoro.buttonPaddingH": Theme.Size.pomodoroButtonPaddingH,
+        "size.pomodoro.buttonGap": Theme.Size.pomodoroButtonGap,
+        "size.pomodoro.homeButtonPaddingH": Theme.Size.pomodoroHomeButtonPaddingH,
+        "size.todo.checkbox": Theme.Size.todoCheckbox,
+        "size.todo.checkboxBorder": Theme.Size.todoCheckboxBorder,
+        "size.todo.checkboxRadius": Theme.Size.todoCheckboxRadius,
+        "size.todo.checkGlyph": Theme.Size.todoCheckGlyph,
+        "size.todo.rowPaddingV": Theme.Size.todoRowPaddingV,
+        "size.todo.rowGap": Theme.Size.todoRowGap,
+        "size.todo.inputHeight": Theme.Size.todoInputHeight,
+        "size.clipboard.rowPaddingV": Theme.Size.clipboardRowPaddingV,
+        "size.clipboard.itemGap": Theme.Size.clipboardItemGap,
+        "size.clipboard.thumbnail": Theme.Size.clipboardThumbnail,
+        "size.clipboard.thumbnailRadius": Theme.Size.clipboardThumbnailRadius,
     ]
 
     @Test func numericTokensMatchTheme() throws {

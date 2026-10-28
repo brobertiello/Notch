@@ -8,7 +8,8 @@ import os
 /// Commands: open, close, toggle, peek, tab:<moduleID>, enable:<moduleID>, disable:<moduleID>,
 /// simulate:<0-3> (LiveActivity.Kind raw value), clear,
 /// media:<toggle|next|previous|spotify|music|upnext|play-upnext-1…3>,
-/// shelf:add:<path>, shelf:clear, dragtarget:<keep|airdrop|end>.
+/// shelf:add:<path>, shelf:clear, dragtarget:<keep|airdrop|end>,
+/// pomodoro:<toggle|reset|short|long|focus>, todo:add:<text>.
 @MainActor
 final class DebugControl {
     static let notificationName = Notification.Name("com.brobertiello.notch.debug")
@@ -63,6 +64,28 @@ final class DebugControl {
             let store = (registry.module(.shelf) as? ShelfModule)?.store
             if argument.hasPrefix("add:") { store?.add([URL(fileURLWithPath: String(argument.dropFirst(4)))]) }
             if argument == "clear" { store?.clear() }
+        case "pomodoro", "todo":
+            guard let tools = registry.module(.tools) as? ToolsModule else { break }
+            switch argument {
+            case "toggle": tools.timer.toggle()
+            case "reset": tools.timer.reset()
+            case "short": tools.timer.select(.shortBreak)
+            case "long": tools.timer.select(.longBreak)
+            case "focus": tools.timer.select(.focus)
+            case let text where text.hasPrefix("add:"): tools.todos.add(String(text.dropFirst(4)))
+            default: break
+            }
+        case "focus":
+            // Probe focus-on-demand: become key like a text-field click, then hand focus back.
+            guard let panel = screenManager.activeController?.panel else { break }
+            panel.beginTextInput()
+            Logger.app.notice("focus probe: began — panel key=\(panel.isKeyWindow), NSApp.keyWindow is panel=\(NSApp.keyWindow === panel)")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                panel.endTextInput()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    Logger.app.notice("focus probe: ended — panel key=\(panel.isKeyWindow), NSApp.keyWindow=\(NSApp.keyWindow.map { String(describing: type(of: $0)) } ?? "nil"), front app=\(NSWorkspace.shared.frontmostApplication?.localizedName ?? "?")")
+                }
+            }
         case "dragtarget":
             let zone: DropZone? = argument == "keep" ? .keepOnShelf : argument == "airdrop" ? .airDrop : nil
             screenManager.activeController?.debugShowDragTarget(zone)

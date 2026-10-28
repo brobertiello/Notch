@@ -10,6 +10,7 @@ final class ScreenManager {
     private let settings: SettingsStore
     private var controllers: [CGDirectDisplayID: NotchWindowController] = [:]
     private var screenObserver: NSObjectProtocol?
+    private var commandObservers: [NSObjectProtocol] = []
     private var settingsLoop: ObservationLoop?
 
     init(registry: ModuleRegistry, activityCenter: ActivityCenter, settings: SettingsStore) {
@@ -28,10 +29,22 @@ final class ScreenManager {
         settingsLoop = ObservationLoop(read: { [weak self] in _ = self?.settings.showOnExternalDisplays }) { [weak self] in
             self?.rebuild()
         }
+        let center = NotificationCenter.default
+        commandObservers = [
+            center.addObserver(forName: NotchCommands.openTab, object: nil, queue: .main) { [weak self] note in
+                let tab = (note.userInfo?["tab"] as? String).flatMap(ModuleID.init(rawValue:))
+                MainActor.assumeIsolated { self?.activeController?.open(tab: tab) }
+            },
+            center.addObserver(forName: NotchCommands.close, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.closeAll() }
+            },
+        ]
     }
 
     func stop() {
         if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        commandObservers.forEach(NotificationCenter.default.removeObserver)
+        commandObservers = []
         settingsLoop?.cancel()
         controllers.values.forEach { $0.tearDown() }
         controllers.removeAll()

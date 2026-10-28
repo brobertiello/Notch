@@ -48,9 +48,16 @@ struct PanelHeader: View {
             }
             .frame(width: sideWidth, alignment: .leading)
 
+            // Clicking the notch itself (the camera housing) closes the panel again.
             Color.clear
                 .frame(width: model.geometry.notchSize.width)
-                .accessibilityHidden(true)
+                .frame(maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .onTapGesture { model.notchClicked() }
+                .accessibilityElement()
+                .accessibilityLabel("Close")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { model.close() }
 
             HStack(spacing: Theme.Size.tabGap) {
                 ForEach(registry.tabs(on: .right), id: \.id) { module in

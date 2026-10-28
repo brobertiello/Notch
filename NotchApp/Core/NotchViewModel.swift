@@ -19,6 +19,7 @@ final class NotchViewModel {
 
     @ObservationIgnored var onOpen: (() -> Void)?
     @ObservationIgnored var onClose: (() -> Void)?
+    @ObservationIgnored var onNotchClick: (() -> Void)?
 
     init(geometry: NotchGeometry, registry: ModuleRegistry, settings: SettingsStore) {
         self.geometry = geometry
@@ -35,6 +36,8 @@ final class NotchViewModel {
 
     func open() { onOpen?() }
     func close() { onClose?() }
+    /// A click on the notch itself while the panel is open.
+    func notchClicked() { onNotchClick?() }
 
     func select(_ tab: ModuleID) {
         selectedTab = tab

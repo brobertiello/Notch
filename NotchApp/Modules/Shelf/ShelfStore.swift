@@ -444,7 +444,7 @@ final class AirDrop: NSObject, NSSharingServiceDelegate {
     }
 }
 
-/// Dates are stored as seconds since 1970 (exact round-trip); ISO 8601 strings from older
+/// Dates are stored as seconds since 1970 (round-trips to well under a microsecond); ISO 8601 strings from older
 /// indexes are still read.
 extension JSONEncoder {
     static var shelf: JSONEncoder {

@@ -31,7 +31,11 @@ final class NotchWindowController {
     private var dragCollapseTask: Task<Void, Never>?
     /// Drag pasteboard change count at the last outside mouse-down (see installCloseTriggers).
     private var dragCountAtMouseDown: Int?
+    private var escapeHotKey: HotKeyCenter.Token?
+    /// When the panel last expanded (a fast double-click on the notch mustn't reopen-then-close).
+    private var expandedAt = Date.distantPast
     private static let dragExitGrace: Duration = .milliseconds(150)
+    private static let notchClickGrace: TimeInterval = 0.5
 
     /// Extra room for the spring's overshoot while an expanding animation runs.
     private static let overshootMargin = CGSize(width: 40, height: 24)
@@ -58,8 +62,14 @@ final class NotchWindowController {
 
         model.onOpen = { [weak self] in self?.open() }
         model.onClose = { [weak self] in self?.close() }
+        model.onNotchClick = { [weak self] in
+            // The second click of a double-click that opened the panel isn't a close.
+            guard let self, Date().timeIntervalSince(expandedAt) > Self.notchClickGrace else { return }
+            close()
+        }
         container.onMouseEntered = { [weak self] in self?.mouseEntered() }
         container.onMouseExited = { [weak self] in self?.mouseExited() }
+        panel.onTextInputChange = { [weak self] editing in self?.textInputChanged(editing) }
         container.registerForDraggedTypes([.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
         container.onDragEntered = { [weak self] in self?.dragEntered($0) ?? [] }
         container.onDragUpdated = { [weak self] in self?.dragUpdated($0) ?? [] }
@@ -97,6 +107,7 @@ final class NotchWindowController {
         // Close other screens' panels first so their Esc/⌘N hot keys are released before
         // this panel registers the same combinations.
         onExpand?(self)
+        expandedAt = Date()
         apply(mode: .expanded, activity: activityCenter.current, animated: true)
         installCloseTriggers()
     }
@@ -212,13 +223,33 @@ final class NotchWindowController {
             clickMonitors.append(local)
         }
 
-        registerHotKey(HotKeyCenter.Key.escape, HotKeyCenter.Modifier.none) { [weak self] in self?.close() }
+        registerEscape()
         for (index, key) in HotKeyCenter.Key.digits.enumerated() {
             registerHotKey(key, HotKeyCenter.Modifier.command) { [weak self] in
                 guard let self else { return }
                 let order = model.registry.tabOrder
-                if index < order.count { model.select(order[index]) }
+                guard index < order.count else { return }
+                panel.endTextInput() // the field is going away with its tab
+                model.select(order[index])
             }
+        }
+    }
+
+    private func registerEscape() {
+        guard escapeHotKey == nil else { return }
+        escapeHotKey = HotKeyCenter.shared.register(keyCode: HotKeyCenter.Key.escape, modifiers: HotKeyCenter.Modifier.none) { [weak self] in
+            self?.close()
+        }
+    }
+
+    /// While a field is edited, Esc goes to the field (input-method candidates, end editing);
+    /// the global Esc-closes-panel hot key comes back afterwards.
+    private func textInputChanged(_ editing: Bool) {
+        if editing {
+            if let escapeHotKey { HotKeyCenter.shared.unregister(escapeHotKey) }
+            escapeHotKey = nil
+        } else if model.mode == .expanded {
+            registerEscape()
         }
     }
 
@@ -235,6 +266,8 @@ final class NotchWindowController {
         clickMonitors.removeAll()
         hotKeys.forEach(HotKeyCenter.shared.unregister)
         hotKeys.removeAll()
+        if let escapeHotKey { HotKeyCenter.shared.unregister(escapeHotKey) }
+        escapeHotKey = nil
     }
 
     // MARK: File drag target
@@ -392,6 +425,8 @@ final class NotchWindowController {
     /// by clicking stays until a click outside or Esc.
     private func mouseExited() {
         hoverCloseTask?.cancel()
+        // Never collapse under someone who is typing.
+        guard !panel.wantsKeyForTextInput else { return }
         let collapses = model.mode == .peek || (model.mode == .expanded && settings.openOnHover)
         guard collapses else { return }
         hoverCloseTask = Task { [weak self] in
