@@ -87,3 +87,31 @@ window resize and the animated mode change landed in one SwiftUI update, so the 
 animated too. `NotchContainerView` now keeps the hosting view at a fixed size (expanded shape +
 overshoot margin), horizontally centered and pinned to the top, so resizing the window only clips
 and never moves content. Verified with mid-animation captures: the shape stays centered on the notch.
+
+## 2026-10-27 — M3 media: mediaremote-adapter check
+
+**Result: the adapter works on macOS 26.6 (25G83).** Upstream `ungive/mediaremote-adapter` at
+`0e82bf1` (2026-10-17, BSD-3) built with CMake into a universal framework; its `test` command exits
+0 in under a second. Live check with Spotify:
+- `get`/`stream` report bundle id, title, artist, album, duration, elapsed + timestamp, rate,
+  playing state and ~100 KB JPEG artwork.
+- `stream` emits a full payload on track change and small diffs on pause/play; artwork arrives
+  with the new track (M3 "art updates on skip"). Expect bursts of `contentItemIdentifier`-only
+  diffs: use `--debounce` and ignore no-op diffs.
+- `send` 0/1/4/5 (play/pause/next/previous) all control Spotify. Previous restarts the track
+  when more than ~3 s have played (player behavior).
+- Spotify's `com.spotify.client.PlaybackStateChanged` distributed notification carries title,
+  artist, album, position and state but **no artwork** (the fallback tier needs AppleScript
+  `artwork url` for art).
+- Not yet checked live: Apple Music, and a YouTube tab in Chrome (they weren't running). Check
+  both once the MediaModule exists; M3 isn't done until they pass.
+- The adapter drops untitled media unless `--allow-missing-title` is passed; its built-in test
+  player is untitled, so only `test` (not `get`/`stream`) sees it.
+
+**Vendoring: upstream source, not the Swift-package fork.** `ejbills/mediaremote-adapter` (SPM) has
+no LICENSE file and trails upstream, so it fails the CLAUDE.md licensing rule. Plan: vendor
+upstream at a pinned commit in `ThirdParty/mediaremote-adapter/` (with LICENSE), build the
+framework + test client with CMake from a build-phase script, copy them and `mediaremote-adapter.pl`
+into the app's Resources, and drive `/usr/bin/perl … stream` from a small Swift `Process` wrapper
+that parses JSON lines. Launch-time `test` picks the tier: adapter → distributed notifications →
+AppleScript.
