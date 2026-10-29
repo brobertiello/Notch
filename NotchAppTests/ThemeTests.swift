@@ -123,6 +123,9 @@ struct ThemeTests {
             "agents.commandText": Theme.Colors.agentsCommandText,
             "agents.dotHalo": Theme.Colors.agentsDotHalo,
             "mirror.previewBg": Theme.Colors.mirrorPreviewBg,
+            "web.privateBg": Theme.Colors.webPrivateBg,
+            "web.privateBorder": Theme.Colors.webPrivateBorder,
+            "web.privateText": Theme.Colors.webPrivateText,
         ]
         #expect(Set(constants.keys) == Set(Theme.Colors.hex.keys))
         for (path, color) in constants {
@@ -292,6 +295,18 @@ struct ThemeTests {
         "size.agents.dotHalo": Theme.Size.agentsDotHalo,
         "size.agents.pulseScale": Theme.Size.agentsPulseScale,
         "size.web.goPaddingH": Theme.Size.webGoPaddingH,
+        "size.web.tabHeight": Theme.Size.webTabHeight,
+        "size.web.tabMinWidth": Theme.Size.webTabMinWidth,
+        "size.web.tabMaxWidth": Theme.Size.webTabMaxWidth,
+        "size.web.tabPaddingH": Theme.Size.webTabPaddingH,
+        "size.web.tabGap": Theme.Size.webTabGap,
+        "size.web.tabCountBox": Theme.Size.webTabCountBox,
+        "size.web.progressHeight": Theme.Size.webProgressHeight,
+        "size.web.noticePaddingV": Theme.Size.webNoticePaddingV,
+        "size.web.noticePaddingH": Theme.Size.webNoticePaddingH,
+        "size.web.noticeInset": Theme.Size.webNoticeInset,
+        "size.web.startTileWidth": Theme.Size.webStartTileWidth,
+        "size.web.startMaxWidth": Theme.Size.webStartMaxWidth,
         "size.mirror.gap": Theme.Size.mirrorGap,
         "size.mirror.sideWidth": Theme.Size.mirrorSideWidth,
         "size.mirror.glyph": Theme.Size.mirrorGlyph,
@@ -334,6 +349,7 @@ struct ThemeTests {
         let agentDoneDisplay = try ms("agentDoneDisplayMs")
         let agentPulse = try ms("agentPulseMs")
         let copiedFlash = try ms("copiedFlashMs")
+        let webNoticeDisplay = try ms("webNoticeDisplayMs")
         let peekDelay = try ms("peekDelayMs")
         let waveform = try #require(motion["waveformBarMs"] as? [String: Any])
         let waveformMin = try #require(waveform["min"] as? Double) / 1000
@@ -350,6 +366,7 @@ struct ThemeTests {
         #expect(close(Theme.Motion.agentDoneDisplay, agentDoneDisplay))
         #expect(close(Theme.Motion.agentPulse, agentPulse))
         #expect(close(Theme.Motion.copiedFlash, copiedFlash))
+        #expect(close(Theme.Motion.webNoticeDisplay, webNoticeDisplay))
         #expect(close(Theme.Motion.waveformBarMin, waveformMin))
         #expect(close(Theme.Motion.waveformBarMax, waveformMax))
 

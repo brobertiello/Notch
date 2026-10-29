@@ -65,6 +65,9 @@ enum Theme {
             "agents.commandText": 0xE6E6EA,
             "agents.dotHalo": 0x3A2B10,
             "mirror.previewBg": 0x1E2328,
+            "web.privateBg": 0x17132A,
+            "web.privateBorder": 0x3B3163,
+            "web.privateText": 0xB7A6F2,
         ]
 
         private static func token(_ path: String) -> Color {
@@ -140,6 +143,10 @@ enum Theme {
         static let agentsDotHalo = token("agents.dotHalo")
         /// Mirror page camera area (behind the placeholder / before the first frame).
         static let mirrorPreviewBg = token("mirror.previewBg")
+        /// Private tabs: the address field and tab pill tint, and their glyph and text.
+        static let webPrivateBg = token("web.privateBg")
+        static let webPrivateBorder = token("web.privateBorder")
+        static let webPrivateText = token("web.privateText")
     }
 
     enum FontSize {
@@ -354,6 +361,23 @@ enum Theme {
 
         /// The Web address bar's "Go" button.
         static let webGoPaddingH: CGFloat = 14
+        /// Web tab strip pills (shown with two or more tabs).
+        static let webTabHeight: CGFloat = 24
+        static let webTabMinWidth: CGFloat = 64
+        static let webTabMaxWidth: CGFloat = 180
+        static let webTabPaddingH: CGFloat = 8
+        static let webTabGap: CGFloat = 4
+        /// The tab-count box on the tabs menu button.
+        static let webTabCountBox: CGFloat = 18
+        /// Loading bar along the top of the page.
+        static let webProgressHeight: CGFloat = 2
+        /// Blocked pop-up / redirect toast over the bottom of the page.
+        static let webNoticePaddingV: CGFloat = 6
+        static let webNoticePaddingH: CGFloat = 12
+        static let webNoticeInset: CGFloat = 12
+        /// Blank tab's bookmark tiles.
+        static let webStartTileWidth: CGFloat = 150
+        static let webStartMaxWidth: CGFloat = 560
 
         /// Mirror page: gap between the camera area and the side column, the column's width,
         /// and the placeholder's video glyph.
@@ -382,6 +406,8 @@ enum Theme {
         /// Half-cycle of the pulsing "needs you" dot.
         static let agentPulse: TimeInterval = 900.0 / 1000
         static let copiedFlash: TimeInterval = 1500.0 / 1000
+        /// How long a blocked pop-up / redirect toast stays up.
+        static let webNoticeDisplay: TimeInterval = 8000.0 / 1000
         static let switchDuration: TimeInterval = 200.0 / 1000
         static var switchAnimation: Animation { .easeInOut(duration: switchDuration) }
         /// Each waveform bar's half-cycle; bars spread across this range so they drift apart.

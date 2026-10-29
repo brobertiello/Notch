@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Notch
 
-/// Spec: SPEC §2.2 "Web" — address field (plain words → search engine from Settings), bookmark chips.
+/// Spec: SPEC §2.2 "Web" — address field (plain words → search engine from Settings), bookmarks.
 /// Covers the pure `WebAddress.resolve(_:engine:)`, `SearchEngine`, and `WebBrowser`'s persistence of the
 /// search engine and bookmarks in an injected `UserDefaults`. `start()` is never called (no WKWebView).
 

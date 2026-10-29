@@ -112,7 +112,7 @@ final class DebugControl {
             case "deny": store.decide(first, .deny)
             default: break
             }
-        case "settingswindow": NotchCommands.openSettingsWindow()
+        case "settingswindow": NotchCommands.openSettingsWindow(module: ModuleID(rawValue: argument))
         case "web":
             guard let browser = (registry.module(.web) as? WebModule)?.browser else { break }
             if argument.hasPrefix("go:") { browser.go(String(argument.dropFirst(3))) }
@@ -123,6 +123,34 @@ final class DebugControl {
                 browser.webView?.evaluateJavaScript("document.querySelector(\(String(reflecting: target)))?.requestFullscreen()")
             }
             if argument == "exitfullscreen" { browser.exitPageFullscreen() }
+            // Tabs: web:newtab[:url], web:private[:url], web:select:<index>, web:closetab.
+            if argument.hasPrefix("newtab") || argument.hasPrefix("private") {
+                let isPrivate = argument.hasPrefix("private")
+                let text = argument.drop(while: { $0 != ":" }).dropFirst()
+                browser.newTab(url: WebAddress.resolve(String(text), engine: browser.searchEngine), isPrivate: isPrivate)
+            }
+            if argument.hasPrefix("select:"), let index = Int(argument.dropFirst(7)), browser.tabs.indices.contains(index) {
+                browser.select(browser.tabs[index].id)
+            }
+            if argument == "closetab", let id = browser.selectedTabID { browser.closeTab(id) }
+            // Notices: web:follow, web:allow, web:dismiss. Filters: web:updatefilters.
+            if argument == "follow" { browser.followNotice() }
+            if argument == "allow" { browser.allowNoticeSite() }
+            if argument == "dismiss" { browser.dismissNotice() }
+            if argument == "updatefilters" { browser.contentBlocker.updateNow() }
+            // Current site's settings: web:site:js|block|redirects|lockdown:on|off, web:site:reset.
+            if argument.hasPrefix("site:"), let site = browser.currentSite {
+                let parts = argument.split(separator: ":").dropFirst().map(String.init)
+                let on = parts.last == "on"
+                switch parts.first {
+                case "js": browser.updateSettings(for: site) { $0.allowsJavaScript = on }
+                case "block": browser.updateSettings(for: site) { $0.blocksContent = on }
+                case "redirects": browser.updateSettings(for: site) { $0.allowsRedirects = on }
+                case "lockdown": browser.updateSettings(for: site) { $0.lockdown = on }
+                case "reset": browser.resetSettings(for: site)
+                default: break
+                }
+            }
             if argument.hasPrefix("eval:") {
                 // web:eval:<js> — the result (JSON) lands in ~/Library/Caches/notch-debug-eval.txt.
                 let out = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Caches/notch-debug-eval.txt")
@@ -131,6 +159,26 @@ final class DebugControl {
                     try? text.write(to: out, atomically: true, encoding: .utf8)
                 }
             }
+            // web:state — the summary below lands in ~/Library/Caches/notch-debug-web.txt (after a beat,
+            // so the command's own effect shows).
+            if argument == "state" {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                    let tabs = browser.tabs.map { ($0.id == browser.selectedTabID ? "*" : "") + ($0.isPrivate ? "p:" : "") + $0.urlString }
+                    let text = """
+                    tabs=\(tabs)
+                    notice=\(browser.notice?.message ?? "-") site=\(browser.notice?.site ?? "-")
+                    filters=\(browser.contentBlocker.compiled.keys.map(\.rawValue).sorted()) counts=\(browser.contentBlocker.ruleCounts.map { "\($0.key.rawValue):\($0.value)" }.sorted())
+                    status=\(WebFilterStatus.text(browser.contentBlocker))
+                    rules=\(browser.selectedTab?.appliedRules ?? [])
+                    sites=\(browser.siteSettings.map { "\($0.key): \($0.value.summary)" }.sorted())
+                    fullscreen=\(browser.isPageFullscreen) title=\(browser.title)
+                    """
+                    try? text.write(to: URL(fileURLWithPath: NSHomeDirectory() + "/Library/Caches/notch-debug-web.txt"),
+                                    atomically: true, encoding: .utf8)
+                }
+            }
+            let tabs = browser.tabs.map { ($0.id == browser.selectedTabID ? "*" : "") + ($0.isPrivate ? "p:" : "") + $0.urlString }
+            Logger.app.notice("web: tabs=\(tabs, privacy: .public) notice=\(browser.notice?.message ?? "-", privacy: .public) filters=\(browser.contentBlocker.compiled.keys.map(\.rawValue).sorted(), privacy: .public) status=\(WebFilterStatus.text(browser.contentBlocker), privacy: .public) rules=\(browser.selectedTab?.appliedRules ?? [], privacy: .public)")
             Logger.app.notice("web: title=\(browser.title, privacy: .public) parked=\(browser.webView?.window?.contentView?.frame.minX ?? -1 == 0 && browser.webView?.window?.alphaValue == 0, privacy: .public) fullscreen=\(browser.isPageFullscreen, privacy: .public)")
         case "mirror":
             guard let camera = (registry.module(.mirror) as? MirrorModule)?.camera else { break }

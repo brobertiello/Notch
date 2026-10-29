@@ -11,6 +11,8 @@
 | [gokulsvision/my-notch](https://github.com/gokulsvision/my-notch) | GPL-3.0 | Persistent WKWebView tab | **No — read only** |
 | [sindresorhus/KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts), [Defaults](https://github.com/sindresorhus/Defaults), [LaunchAtLogin](https://github.com/sindresorhus/LaunchAtLogin-Modern) | MIT | Shortcuts, settings, login item | Yes (SPM) |
 | [Maccy](https://github.com/p0deje/Maccy) | MIT | Clipboard polling & filtering patterns | Yes (keep LICENSE) |
+| [EasyList / EasyPrivacy](https://easylist.to) | GPL-3.0 or CC BY-SA 3.0 | Web content blocking (filter data) | Downloaded at runtime, never bundled or committed |
+| [URLhaus filter](https://gitlab.com/malware-filter/urlhaus-filter) | CC0 (lists) | Web malware-site blocking | Downloaded at runtime |
 
 Docs:
 - Claude Code hooks: https://code.claude.com/docs/en/hooks

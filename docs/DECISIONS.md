@@ -577,3 +577,28 @@ a critically damped spring's long tail made closing feel slow); expanding keeps 
 - The Web page's bookmark chip row is replaced by a bookmarks menu button after Go (open, bookmark
   this page, remove). The page gets the row's height back. A hover-opened panel no longer
   collapses while one of its menus is open, since the menu can reach past the panel's edge.
+
+## Web browser: tabs, private mode and protections (2026-10-29)
+- **Tabs** each own a `WKWebView` and `WKUserContentController` (content blocking follows per-site
+  settings by swapping rule lists on the tab's controller before a main-frame navigation). Regular
+  tabs persist as URLs and load lazily; private tabs use one `nonPersistent()` store, dropped with
+  the last private tab. Pop-ups that are allowed become tabs built from WebKit's configuration so
+  `window.opener` keeps working (sign-in windows).
+- **Pop-ups:** `javaScriptCanOpenWindowsAutomatically = false` lets WebKit drop click-less windows
+  silently; clicked ones reach `createWebViewWith` and the policy. Block Scripted (default) still
+  opens `<a target=_blank>` the user clicks in the page's main frame, because blocking them breaks
+  ordinary sites; Block All exists for click-jacking overlays on sketchy sites.
+- **Redirect guard:** blocks main-frame navigations to another site that are script-driven
+  (`navigationType == .other`) or started by an iframe, unless they belong to a navigation the user
+  started (typed, bookmark, link click, form, back/forward, reload, a followed notice). That trust
+  lasts until the page finishes loading or 5 s after it commits, so server and on-load redirects of
+  a link you clicked pass. Sites are compared by a two/three-label heuristic, not the public-suffix
+  list.
+- **Content blocking** converts ABP-syntax lists to WebKit JSON on device (`FilterListConverter`)
+  and compiles them into WebKit's store; nothing is bundled (EasyList is GPL/CC BY-SA). Unsupported
+  syntax — scriptlets, `$redirect`/`$csp`/`$removeparam`, regex rules, procedural cosmetics — is
+  skipped rather than approximated. About 115k rules compile in ~3 s. No blocked-count UI: WebKit
+  doesn't report matches.
+- **Not exposed:** a third-party-cookie switch (no public WKWebView API; WebKit's tracking
+  prevention is on by default), keyboard shortcuts for tabs (the panel isn't key outside text
+  fields), web extensions (`WKWebExtension`, macOS 15.4+) — a later experiment if the lists fall short.
