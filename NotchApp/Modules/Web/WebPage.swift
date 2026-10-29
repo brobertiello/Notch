@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Web page (SPEC §2.2 Web, Prototype `isWeb`): back / forward / reload, an address field
-/// (plain words go to the search engine), Go, bookmark chips, then the live web view.
+/// (plain words go to the search engine), Go, a bookmarks menu, then the live web view.
 struct WebPage: View {
     let browser: WebBrowser
 
@@ -14,7 +14,6 @@ struct WebPage: View {
             // Fullscreen (WebFullscreen) gives the whole page area to the web view.
             if !browser.isPageFullscreen {
                 toolbar
-                bookmarks
             }
             WebViewHost(browser: browser)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -73,6 +72,8 @@ struct WebPage: View {
                 .buttonStyle(WebGoButtonStyle())
                 .disabled(trimmedAddress.isEmpty)
                 .accessibilityLabel("Go")
+
+            bookmarksMenu
         }
     }
 
@@ -105,34 +106,46 @@ struct WebPage: View {
 
     // MARK: Bookmarks
 
-    private var bookmarks: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Theme.Spacing.sm) {
-                ForEach(browser.bookmarks) { bookmark in
-                    let isSelected = Self.sameURL(bookmark.url, browser.urlString)
-                    Button(bookmark.label) { navigate { browser.open(bookmark) } }
-                        .buttonStyle(WebChipButtonStyle(isSelected: isSelected))
-                        .help(bookmark.url)
-                        .accessibilityLabel(bookmark.label)
-                        .accessibilityAddTraits(isSelected ? .isSelected : [])
-                        .accessibilityAction(named: "Remove bookmark") { browser.removeBookmark(bookmark) }
-                        .contextMenu {
-                            Button("Remove bookmark") { browser.removeBookmark(bookmark) }
-                        }
+    private var bookmarksMenu: some View {
+        Menu {
+            ForEach(browser.bookmarks) { bookmark in
+                Button { navigate { browser.open(bookmark) } } label: {
+                    if Self.sameURL(bookmark.url, browser.urlString) {
+                        Label(bookmark.label, systemImage: "checkmark")
+                    } else {
+                        Text(bookmark.label)
+                    }
                 }
-                Button { browser.addBookmarkForCurrentPage() } label: { Image(systemName: "plus") }
-                    .buttonStyle(WebChipButtonStyle(isSelected: false))
-                    .disabled(!canBookmarkCurrentPage)
-                    .help("Bookmark this page")
-                    .accessibilityLabel("Bookmark this page")
+                .help(bookmark.url)
             }
+            if !browser.bookmarks.isEmpty { Divider() }
+            if let current = currentBookmark {
+                Button("Remove Bookmark for This Page") { browser.removeBookmark(current) }
+            } else {
+                Button("Bookmark This Page") { browser.addBookmarkForCurrentPage() }
+                    .disabled(browser.urlString.isEmpty)
+            }
+            if !browser.bookmarks.isEmpty {
+                Menu("Remove Bookmark") {
+                    ForEach(browser.bookmarks) { bookmark in
+                        Button(bookmark.label) { browser.removeBookmark(bookmark) }
+                    }
+                }
+            }
+        } label: {
+            WebIconFace(isEnabled: true, isPressed: false) { Image(systemName: currentBookmark == nil ? "bookmark" : "bookmark.fill") }
         }
-        .accessibilityElement(children: .contain)
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Bookmarks")
         .accessibilityLabel("Bookmarks")
     }
 
-    private var canBookmarkCurrentPage: Bool {
-        !browser.urlString.isEmpty && !browser.bookmarks.contains { Self.sameURL($0.url, browser.urlString) }
+    /// The bookmark for the page on screen, if there is one.
+    private var currentBookmark: Bookmark? {
+        browser.bookmarks.first { Self.sameURL($0.url, browser.urlString) }
     }
 
     /// WebKit adds a trailing "/" to bare hosts ("https://news.ycombinator.com/").
@@ -160,12 +173,23 @@ private struct WebIconButtonBody: View {
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
+        WebIconFace(isEnabled: isEnabled, isPressed: configuration.isPressed) { configuration.label }
+    }
+}
+
+/// The toolbar buttons' look, shared with the bookmarks menu (a `Menu` takes no button style).
+private struct WebIconFace<Label: View>: View {
+    let isEnabled: Bool
+    let isPressed: Bool
+    @ViewBuilder let label: Label
+
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-        configuration.label
+        label
             .font(Theme.Fonts.ui(Theme.FontSize.body, weight: .semibold))
             .foregroundStyle(isEnabled ? Theme.Colors.textSecondary : Theme.Colors.textQuaternary)
             .frame(width: Theme.Size.iconButton, height: Theme.Size.iconButton)
-            .background(shape.fill(configuration.isPressed ? Theme.Colors.chip : .clear))
+            .background(shape.fill(isPressed ? Theme.Colors.chip : .clear))
             .contentShape(shape)
     }
 }
@@ -192,33 +216,5 @@ private struct WebGoButtonBody: View {
             .background(shape.fill(Theme.Colors.chip))
             .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(shape)
-    }
-}
-
-/// Bookmark chip: selected = primary-text fill with on-accent text; others input fill.
-private struct WebChipButtonStyle: ButtonStyle {
-    let isSelected: Bool
-
-    func makeBody(configuration: Configuration) -> some View {
-        WebChipButtonBody(configuration: configuration, isSelected: isSelected)
-    }
-}
-
-private struct WebChipButtonBody: View {
-    let configuration: ButtonStyleConfiguration
-    let isSelected: Bool
-    @Environment(\.isEnabled) private var isEnabled
-
-    var body: some View {
-        configuration.label
-            .font(Theme.Fonts.caption)
-            .foregroundStyle(isSelected ? Theme.Colors.textOnAccent
-                             : isEnabled ? Theme.Colors.chipText : Theme.Colors.textQuaternary)
-            .lineLimit(1)
-            .padding(.vertical, Theme.Size.webChipPaddingV)
-            .padding(.horizontal, Theme.Size.webChipPaddingH)
-            .background(Capsule().fill(isSelected ? Theme.Colors.textPrimary : Theme.Colors.input))
-            .opacity(configuration.isPressed ? 0.75 : 1)
-            .contentShape(Capsule())
     }
 }

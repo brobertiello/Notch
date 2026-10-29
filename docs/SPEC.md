@@ -71,7 +71,7 @@
 
 **Web**
 - Back / forward / reload, address field (plain words → search engine from Settings), Go.
-- Bookmark chips. Persistent `WKWebView` that stays alive (and keeps playing) when the notch closes.
+- Bookmarks menu (right of Go): open, add or remove bookmarks. Persistent `WKWebView` that stays alive (and keeps playing) when the notch closes.
 
 **Mirror**
 - Camera preview (mirrored by default) with Start/Stop. Camera runs only while this page is visible.

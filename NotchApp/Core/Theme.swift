@@ -352,9 +352,7 @@ enum Theme {
         static let agentsDotHalo: CGFloat = 3
         static let agentsPulseScale: CGFloat = 1.5
 
-        /// Web page bookmark chips and the address bar's "Go" button.
-        static let webChipPaddingV: CGFloat = 5
-        static let webChipPaddingH: CGFloat = 10
+        /// The Web address bar's "Go" button.
         static let webGoPaddingH: CGFloat = 14
 
         /// Mirror page: gap between the camera area and the side column, the column's width,
@@ -369,6 +367,13 @@ enum Theme {
         static let expandDampingFraction: Double = 0.78
         static var expand: Animation {
             .spring(response: expandResponse, dampingFraction: expandDampingFraction)
+        }
+        /// Shrinking (closing, a narrower closed activity). Critically damped: an overshooting
+        /// spring would dip under the closed size and show the hardware notch below the shape.
+        static let collapseResponse: Double = 0.3
+        static let collapseDampingFraction: Double = 1.0
+        static var collapse: Animation {
+            .spring(response: collapseResponse, dampingFraction: collapseDampingFraction)
         }
 
         static let collapseDelayHover: TimeInterval = 300.0 / 1000

@@ -30,6 +30,10 @@ final class NotchWindowController {
     private var clickMonitors: [Any] = []
     private var hotKeys: [HotKeyCenter.Token] = []
     private var hoverCloseTask: Task<Void, Never>?
+    /// A menu from the panel (Web bookmarks, a context menu) is open; it can reach past the
+    /// panel's edge, and moving onto it mustn't collapse a hover-opened panel.
+    private var isTrackingMenu = false
+    private var menuObservers: [NSObjectProtocol] = []
     private var dragCollapseTask: Task<Void, Never>?
     /// Drag pasteboard change count at the last outside mouse-down (see installCloseTriggers).
     private var dragCountAtMouseDown: Int?
@@ -72,6 +76,14 @@ final class NotchWindowController {
         }
         container.onMouseEntered = { [weak self] in self?.mouseEntered() }
         container.onMouseExited = { [weak self] in self?.mouseExited() }
+        menuObservers = [
+            NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.menuTrackingChanged(true) }
+            },
+            NotificationCenter.default.addObserver(forName: NSMenu.didEndTrackingNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.menuTrackingChanged(false) }
+            },
+        ]
         panel.onTextInputChange = { [weak self] editing in self?.textInputChanged(editing) }
         container.registerForDraggedTypes([.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
         container.onDragEntered = { [weak self] in self?.dragEntered($0) ?? [] }
@@ -164,6 +176,8 @@ final class NotchWindowController {
             hostingView.layoutSubtreeIfNeeded()
         }
         activityLoop?.cancel()
+        menuObservers.forEach(NotificationCenter.default.removeObserver)
+        menuObservers = []
         removeCloseTriggers()
         hoverCloseTask?.cancel()
         dragCollapseTask?.cancel()
@@ -195,6 +209,9 @@ final class NotchWindowController {
 
         frameGeneration += 1
         let generation = frameGeneration
+        // Any shrinking dimension uses the non-overshooting collapse, so the shape never dips
+        // under its closed size and uncovers the hardware notch.
+        let shrinks = target.width < shown.width || target.height < shown.height
         if target.width > shown.width || target.height > shown.height {
             // Growing: make room for the target plus the spring's overshoot before animating.
             let current = panel.frame.size
@@ -208,7 +225,7 @@ final class NotchWindowController {
             // swallows clicks meant for the apps below nor holds hover.
             shrinkTarget = target
         }
-        withAnimation(Theme.Motion.expand) {
+        withAnimation(shrinks ? Theme.Motion.collapse : Theme.Motion.expand) {
             model.apply(mode: mode, activity: activity)
         }
         Task { [weak self] in
@@ -220,8 +237,8 @@ final class NotchWindowController {
         }
     }
 
-    /// While shrinking, trims the window to the shape's drawn size. Never below the target (the
-    /// spring dips under it before settling) and never larger than the window already is.
+    /// While shrinking, trims the window to the shape's drawn size. Never below the target and
+    /// never larger than the window already is.
     private func presentedSizeChanged(_ size: CGSize) {
         guard let target = shrinkTarget else { return }
         let generation = frameGeneration
@@ -475,14 +492,24 @@ final class NotchWindowController {
     /// by clicking stays until a click outside or Esc.
     private func mouseExited() {
         hoverCloseTask?.cancel()
-        // Never collapse under someone who is typing.
-        guard !panel.wantsKeyForTextInput else { return }
+        // Never collapse under someone who is typing, or using a menu.
+        guard !panel.wantsKeyForTextInput, !isTrackingMenu else { return }
         let collapses = model.mode == .peek || (model.mode == .expanded && settings.openOnHover)
         guard collapses else { return }
         hoverCloseTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Theme.Motion.collapseDelayHover))
             guard !Task.isCancelled else { return }
             self?.close()
+        }
+    }
+
+    private func menuTrackingChanged(_ tracking: Bool) {
+        isTrackingMenu = tracking
+        if tracking {
+            hoverCloseTask?.cancel()
+        } else if !panel.frame.contains(NSEvent.mouseLocation) {
+            // The mouse left while the menu was up; collapse now as it would have then.
+            mouseExited()
         }
     }
 }

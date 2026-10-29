@@ -291,8 +291,6 @@ struct ThemeTests {
         "size.agents.earCheck": Theme.Size.agentsEarCheck,
         "size.agents.dotHalo": Theme.Size.agentsDotHalo,
         "size.agents.pulseScale": Theme.Size.agentsPulseScale,
-        "size.web.chipPaddingV": Theme.Size.webChipPaddingV,
-        "size.web.chipPaddingH": Theme.Size.webChipPaddingH,
         "size.web.goPaddingH": Theme.Size.webGoPaddingH,
         "size.mirror.gap": Theme.Size.mirrorGap,
         "size.mirror.sideWidth": Theme.Size.mirrorSideWidth,
@@ -322,6 +320,7 @@ struct ThemeTests {
     @Test func motionTokensMatchTheme() throws {
         let motion = try Self.section(Self.loadTokens(), "motion")
         let expand = try #require(motion["expand"] as? [String: Any])
+        let collapse = try #require(motion["collapse"] as? [String: Any])
 
         func close(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 1e-9 }
         func ms(_ key: String) throws -> Double {
@@ -342,6 +341,10 @@ struct ThemeTests {
 
         #expect(close(Theme.Motion.expandResponse, response))
         #expect(close(Theme.Motion.expandDampingFraction, dampingFraction))
+        #expect(close(Theme.Motion.collapseResponse, try #require(collapse["response"] as? Double)))
+        #expect(close(Theme.Motion.collapseDampingFraction, try #require(collapse["dampingFraction"] as? Double)))
+        // Collapsing must not overshoot below the closed notch.
+        #expect(Theme.Motion.collapseDampingFraction >= 1)
         #expect(close(Theme.Motion.collapseDelayHover, collapseDelayHover))
         #expect(close(Theme.Motion.peekDelay, peekDelay))
         #expect(close(Theme.Motion.agentDoneDisplay, agentDoneDisplay))

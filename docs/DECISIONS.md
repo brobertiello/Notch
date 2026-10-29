@@ -561,3 +561,19 @@ Owner check: the next time Claude asks a question, the notch should show it with
   600 ms later. Now an animatable modifier reports the shape's drawn size each frame and the
   window is trimmed to it, so moving back over the shrinking notch hovers what is on screen.
   This runs only during a shrink animation; it is not hover polling.
+
+## Closing uses a non-overshooting spring (2026-10-29)
+The shape shrank with the same expand spring (damping 0.78), which dips ~2% past its target before
+settling. Closing from the expanded panel that's ~9 pt, so the closed shape (ears included) briefly
+became shorter than the hardware notch and the two visibly overlapped. Any change that shrinks the
+shape now animates with `motion.collapse` (damping 1.0, response 0.3 — shorter than expand's 0.4 because
+a critically damped spring's long tail made closing feel slow); expanding keeps its bounce.
+
+## Closed ears ride the shape's edges; bookmarks move into a menu (2026-10-29)
+- While closing, SwiftUI placed the freshly inserted closed view at its final offset from the
+  shrinking shape's left edge, so the right ear slid in from the middle (out of the notch). The
+  closed ears are now laid out on the panel's fixed canvas at the shape's in-flight width
+  (`PresentedShape`), so each ear stays on its own edge.
+- The Web page's bookmark chip row is replaced by a bookmarks menu button after Go (open, bookmark
+  this page, remove). The page gets the row's height back. A hover-opened panel no longer
+  collapses while one of its menus is open, since the menu can reach past the panel's edge.
