@@ -42,6 +42,7 @@ struct MediaHomeCard: View {
             }
             .padding(.top, Theme.Spacing.lg)
             TransportControls(controller: controller)
+                .frame(maxWidth: .infinity)
                 .padding(.top, Theme.Spacing.sm)
         }
         .lineLimit(1)

@@ -16,7 +16,7 @@ struct PomodoroTimerSetTests {
         var set = PomodoroTimerSet()
         let first = set.selectedID
         #expect(set.slots.count == 1)
-        let second = set.add()
+        let second = set.add()!
         #expect(set.selectedID == second)
         #expect(set.others.map(\.id) == [first])
         set.add()
@@ -113,5 +113,28 @@ struct PomodoroTimerSetTests {
         let empty = try JSONDecoder().decode(PomodoroTimerSet.self, from: Data(#"{"slots":[]}"#.utf8))
         #expect(empty.slots.count == 1)
         #expect(empty.selectedID == empty.slots[0].id)
+    }
+}
+
+@Suite("PomodoroTimerSet neighbor")
+struct PomodoroTimerSetNeighborTests {
+    @Test("Steps through timers in list order and wraps around")
+    func wraps() {
+        var set = PomodoroTimerSet()
+        let first = set.slots[0].id
+        let second = set.add()!
+        let third = set.add()!
+        #expect(set.neighbor(of: first, step: 1) == second)
+        #expect(set.neighbor(of: third, step: 1) == first)
+        #expect(set.neighbor(of: first, step: -1) == third)
+        #expect(set.neighbor(of: second, step: -1) == first)
+    }
+
+    @Test("A single timer is its own neighbor; an unknown id gives the selected one")
+    func edges() {
+        let set = PomodoroTimerSet()
+        let only = set.slots[0].id
+        #expect(set.neighbor(of: only, step: 1) == only)
+        #expect(set.neighbor(of: UUID(), step: 1) == set.selectedID)
     }
 }

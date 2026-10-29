@@ -20,3 +20,8 @@ Config/Signing.local.xcconfig
 
 # Claude Code session-local state
 .claude/scheduled_tasks.lock
+
+# Signing keys and certificates — never commit
+*.p12
+*.cer
+*.pem

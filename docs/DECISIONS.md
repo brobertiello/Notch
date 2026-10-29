@@ -532,3 +532,14 @@ Owner check: the next time Claude asks a question, the notch should show it with
   and shown for every session, from whichever status line reported last. Desktop-only use still
   has no source for them.
 - Session cost is shown only when a status line reports it.
+
+## Signing, install, Home card tweaks (2026-10-28)
+- Signing uses the owner's Apple Development certificate with Manual style
+  in the gitignored `Config/Signing.local.xcconfig`; the app has no capabilities, so no
+  provisioning profile. A key imported from a .p12 needs
+  `security set-key-partition-list -S apple-tool:,apple:,codesign: -s <keychain>` once, or
+  codesign keeps asking for the keychain password.
+- `scripts/dev.sh install` builds Release into /Applications and launches it.
+- Home timer card: ‹ › arrows step through all timers (wrapping) and select the one shown.
+  Without arrow use it still follows the featured timer.
+- Home media card: transport controls centered under the track details.

@@ -36,6 +36,7 @@ mediaremote-adapter, Vibe Notch) with their license files kept in `ThirdParty/`.
 
 ## Build & test
 - `scripts/dev.sh test` (regenerates the XcodeGen project, builds, runs tests); `scripts/dev.sh run` to launch.
+  `scripts/dev.sh install` puts a Release build in /Applications (the daily copy; launch at login).
   It sets `DEVELOPER_DIR` to Xcode.app because `xcode-select` points at the Command Line Tools.
 - Add new source files under `NotchApp/` or `NotchAppTests/`, then regenerate (never edit the .xcodeproj).
 - Drive a running Debug build with `scripts/notch-debug.swift` (open, close, tab:<id>, simulate:<0-3>, …).

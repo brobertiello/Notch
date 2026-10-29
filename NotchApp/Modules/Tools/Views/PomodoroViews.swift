@@ -242,38 +242,48 @@ private struct PomodoroTimerRow: View {
 /// Home row-1 Pomodoro card (follows the featured timer): phase caption, 96 pt ring with the countdown, Start/Pause + Reset.
 struct PomodoroHomeCard: View {
     let timer: PomodoroTimer
-    /// With several timers: the running one that matters (see `PomodoroTimerSet.featured`).
-    private var featured: PomodoroTimerSet.Slot { timer.timers.featured }
+    /// The timer the arrows moved to; until then, the running one that matters
+    /// (see `PomodoroTimerSet.featured`).
+    @State private var shownID: UUID?
+    private var shown: PomodoroTimerSet.Slot {
+        timer.timers.slots.first { $0.id == shownID } ?? timer.timers.featured
+    }
+    private var hasSeveral: Bool { timer.timers.slots.count > 1 }
 
     var body: some View {
+        let shown = shown
         Card {
             VStack(spacing: 0) {
-                Text(PomodoroText.phaseCaption(featured.machine))
+                Text(caption(shown))
                     .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.textTertiary)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityHidden(true)
                 Spacer(minLength: Theme.Spacing.xs)
-                PomodoroClock(machine: featured.machine) { date in
-                    ZStack {
-                        PomodoroRing(fraction: featured.machine.fractionRemaining(at: date),
-                                     diameter: Theme.Size.pomodoroRingHome,
-                                     lineWidth: Theme.Size.pomodoroRingHomeStroke)
-                        Text(PomodoroText.clock(featured.machine.remaining(at: date)))
-                            .font(Theme.Fonts.timerMedium)
-                            .monospacedDigit()
+                HStack(spacing: Theme.Spacing.sm) {
+                    if hasSeveral { arrow(shown, step: -1) }
+                    PomodoroClock(machine: shown.machine) { date in
+                        ZStack {
+                            PomodoroRing(fraction: shown.machine.fractionRemaining(at: date),
+                                         diameter: Theme.Size.pomodoroRingHome,
+                                         lineWidth: Theme.Size.pomodoroRingHomeStroke)
+                            Text(PomodoroText.clock(shown.machine.remaining(at: date)))
+                                .font(Theme.Fonts.timerMedium)
+                                .monospacedDigit()
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(PomodoroText.spoken(shown.machine, at: date))
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(PomodoroText.spoken(featured.machine, at: date))
+                    if hasSeveral { arrow(shown, step: 1) }
                 }
                 Spacer(minLength: Theme.Spacing.xs)
                 HStack(spacing: Theme.Spacing.sm) {
-                    Button(PomodoroText.toggleTitle(featured.machine)) { timer.toggle(featured.id) }
+                    Button(PomodoroText.toggleTitle(shown.machine)) { timer.toggle(shown.id) }
                         .buttonStyle(ToolsPillButtonStyle(font: Theme.Fonts.small, paddingV: Theme.Spacing.sm,
                                                           paddingH: Theme.Size.pomodoroHomeButtonPaddingH))
-                        .accessibilityLabel("\(PomodoroText.toggleTitle(featured.machine)) timer")
-                    Button("Reset") { timer.reset(featured.id) }
+                        .accessibilityLabel("\(PomodoroText.toggleTitle(shown.machine)) timer")
+                    Button("Reset") { timer.reset(shown.id) }
                         .buttonStyle(ToolsPillButtonStyle(fill: nil, foreground: Theme.Colors.textSecondary,
                                                           font: Theme.Fonts.small, paddingV: Theme.Spacing.sm,
                                                           paddingH: Theme.Spacing.lg))
@@ -284,6 +294,32 @@ struct PomodoroHomeCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Pomodoro")
+    }
+
+    /// "TIMER 2 · FOCUS · 1 OF 4" with several timers, else the phase caption alone.
+    private func caption(_ slot: PomodoroTimerSet.Slot) -> String {
+        let phase = PomodoroText.phaseCaption(slot.machine)
+        guard hasSeveral else { return phase }
+        return "TIMER \(timer.timers.number(of: slot.id)) · \(phase)"
+    }
+
+    /// Steps to the previous/next timer (wrapping) and selects it, so the Tools page matches.
+    private func arrow(_ slot: PomodoroTimerSet.Slot, step: Int) -> some View {
+        Button {
+            let id = timer.timers.neighbor(of: slot.id, step: step)
+            shownID = id
+            timer.selectTimer(id)
+        } label: {
+            Image(systemName: step < 0 ? "chevron.left" : "chevron.right")
+                .font(Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold))
+                .frame(width: Theme.Size.pomodoroAdjustButton, height: Theme.Size.pomodoroAdjustButton)
+                .background(Circle().fill(Theme.Colors.chip))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Theme.Colors.textSecondary)
+        .help(step < 0 ? "Previous timer" : "Next timer")
+        .accessibilityLabel(step < 0 ? "Previous timer" : "Next timer")
     }
 }
 

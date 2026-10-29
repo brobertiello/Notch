@@ -63,6 +63,13 @@ struct PomodoroTimerSet: Codable, Equatable, Sendable {
             .min { ($0.machine.endsAt ?? .distantFuture) < ($1.machine.endsAt ?? .distantFuture) } ?? selected
     }
 
+    /// The timer `step` places after `id` in list order, wrapping around (arrows on the Home card).
+    func neighbor(of id: UUID, step: Int) -> UUID {
+        guard let index = slots.firstIndex(where: { $0.id == id }) else { return selectedID }
+        let count = slots.count
+        return slots[((index + step) % count + count) % count].id
+    }
+
     /// When the next running phase ends (the single wake-up to schedule).
     var nextEnd: Date? { slots.compactMap(\.machine.endsAt).min() }
 
