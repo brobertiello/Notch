@@ -345,6 +345,16 @@ struct WebBrowserProtectionPersistenceTests {
         defaults.removePersistentDomain(forName: name)
     }
 
+    @Test func tabBarVisibilityPersistsAndDefaultsToShown() {
+        let browser = WebBrowser(defaults: defaults)
+        #expect(browser.showsTabBar)
+        browser.showsTabBar = false
+        #expect(!WebBrowser(defaults: defaults).showsTabBar)
+        browser.showsTabBar = true
+        #expect(WebBrowser(defaults: defaults).showsTabBar)
+        defaults.removePersistentDomain(forName: name)
+    }
+
     @Test func noTabsBeforeStart() {
         let browser = WebBrowser(defaults: defaults)
         #expect(browser.tabs.isEmpty)

@@ -138,6 +138,7 @@ final class DebugControl {
             if argument == "allow" { browser.allowNoticeSite() }
             if argument == "dismiss" { browser.dismissNotice() }
             if argument == "updatefilters" { browser.contentBlocker.updateNow() }
+            if argument.hasPrefix("tabbar:") { browser.showsTabBar = argument == "tabbar:on" }
             // Current site's settings: web:site:js|block|redirects|lockdown:on|off, web:site:reset.
             if argument.hasPrefix("site:"), let site = browser.currentSite {
                 let parts = argument.split(separator: ":").dropFirst().map(String.init)

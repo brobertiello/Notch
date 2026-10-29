@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Web page (SPEC §2.2 Web). One toolbar row — back / forward / reload, the address field
 /// (plain words go to the search engine), Go, then the bookmarks, protections and tabs menus —
-/// a slim tab strip only while two or more tabs are open, and the page below taking everything
+/// a slim tab strip while two or more tabs are open (unless hidden from the tabs menu), and the
+/// page below taking everything
 /// else. The loading bar and the blocked pop-up / redirect toast float over the page instead of
 /// taking rows of their own.
 struct WebPage: View {
@@ -17,7 +18,7 @@ struct WebPage: View {
             // Fullscreen (WebFullscreen) gives the whole page area to the web view.
             if !browser.isPageFullscreen {
                 toolbar
-                if browser.tabs.count > 1 {
+                if browser.showsTabBar && browser.tabs.count > 1 {
                     WebTabStrip(browser: browser)
                 }
             }
@@ -317,9 +318,10 @@ enum WebFilterStatus {
     }
 }
 
-/// Tabs: switch, open (private), reopen, close. The count shows on the button.
+/// Tabs: switch, open (private), reopen, close, show or hide the tab bar. The count shows on
+/// the button.
 private struct WebTabsMenu: View {
-    let browser: WebBrowser
+    @Bindable var browser: WebBrowser
 
     var body: some View {
         Menu {
@@ -349,6 +351,8 @@ private struct WebTabsMenu: View {
             if browser.hasPrivateTabs {
                 Button("Close Private Tabs") { browser.closePrivateTabs() }
             }
+            Divider()
+            Toggle("Show Tab Bar", isOn: $browser.showsTabBar)
         } label: {
             WebIconFace {
                 Text("\(browser.tabs.count)")

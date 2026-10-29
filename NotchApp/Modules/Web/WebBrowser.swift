@@ -258,6 +258,11 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     var bookmarks: [Bookmark] {
         didSet { if let data = try? JSONEncoder().encode(bookmarks) { defaults.set(data, forKey: Keys.bookmarks) } }
     }
+    /// The tab strip under the toolbar (shown while two or more tabs are open); off gives the page
+    /// that row too, with tabs still in the tabs menu.
+    var showsTabBar: Bool {
+        didSet { defaults.set(showsTabBar, forKey: Keys.showsTabBar) }
+    }
     var protections: WebProtections {
         didSet {
             if let data = try? JSONEncoder().encode(protections) { defaults.set(data, forKey: Keys.protections) }
@@ -294,6 +299,7 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         static let selectedTab = "webSelectedTab"
         static let protections = "webProtections"
         static let siteSettings = "webSiteSettings"
+        static let showsTabBar = "webShowsTabBar"
     }
 
     /// Fixed so cookies and logins survive relaunches.
@@ -306,6 +312,7 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         searchEngine = defaults.string(forKey: Keys.engine).flatMap(SearchEngine.init(rawValue:)) ?? .duckDuckGo
         bookmarks = defaults.data(forKey: Keys.bookmarks).flatMap { try? JSONDecoder().decode([Bookmark].self, from: $0) }
             ?? Self.defaultBookmarks
+        showsTabBar = defaults.object(forKey: Keys.showsTabBar) as? Bool ?? true
         protections = defaults.data(forKey: Keys.protections).flatMap { try? JSONDecoder().decode(WebProtections.self, from: $0) }
             ?? WebProtections()
         siteSettings = defaults.data(forKey: Keys.siteSettings)

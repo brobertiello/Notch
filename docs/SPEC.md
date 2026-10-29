@@ -71,7 +71,7 @@
 
 **Web**
 - One toolbar row: back / forward / reload, address field (plain words → search engine from Settings; lock or private glyph), Go, then three menus — bookmarks, protections (shield), tabs (count).
-- Tabs: a slim strip appears only with 2+ tabs; ⌘-click opens a link in a background tab. Private tabs share a throwaway data store dropped with the last private tab and aren't restored; regular tabs reopen after relaunch (loading when first shown). A blank tab shows bookmark tiles.
+- Tabs: a slim strip appears only with 2+ tabs (Show Tab Bar in the tabs menu hides it for good); ⌘-click opens a link in a background tab. Private tabs share a throwaway data store dropped with the last private tab and aren't restored; regular tabs reopen after relaunch (loading when first shown). A blank tab shows bookmark tiles.
 - Protections: pop-ups (Block Scripted — default, clicked links open as tabs / Block All / Allow), redirect guard (no cross-site navigation by script or embedded frame without a click), native content blocking (EasyList, EasyPrivacy, URLhaus via `WKContentRuleList`, refreshed every 4 days), HTTPS upgrade, Safe Browsing warnings, no downloads, no app-launching schemes, no camera/mic.
 - Blocked pop-ups/redirects show a toast over the page: Open/Follow, Always Allow (for the site), dismiss.
 - Per-site (shield menu): ads & trackers, pop-up policy, redirects, JavaScript, Lockdown Mode, clear site data, reset. Clear cache / cookies / all website data from the shield menu; Settings › Web lists site exceptions and stored website data.
