@@ -116,7 +116,22 @@ final class DebugControl {
         case "web":
             guard let browser = (registry.module(.web) as? WebModule)?.browser else { break }
             if argument.hasPrefix("go:") { browser.go(String(argument.dropFirst(3))) }
-            Logger.app.notice("web: title=\(browser.title, privacy: .public) parked=\(browser.webView?.window?.contentView?.frame.minX ?? -1 == 0 && browser.webView?.window?.alphaValue == 0, privacy: .public)")
+            if argument.hasPrefix("fullscreen") {
+                // web:fullscreen[:selector] — the element a player's fullscreen button would use.
+                let selector = argument.dropFirst("fullscreen".count).drop(while: { $0 == ":" })
+                let target = selector.isEmpty ? "video" : String(selector)
+                browser.webView?.evaluateJavaScript("document.querySelector(\(String(reflecting: target)))?.requestFullscreen()")
+            }
+            if argument == "exitfullscreen" { browser.exitPageFullscreen() }
+            if argument.hasPrefix("eval:") {
+                // web:eval:<js> — the result (JSON) lands in ~/Library/Caches/notch-debug-eval.txt.
+                let out = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Caches/notch-debug-eval.txt")
+                browser.webView?.evaluateJavaScript("JSON.stringify((() => (\(argument.dropFirst(5))))())") { result, error in
+                    let text = (result as? String) ?? "error: \(error.map { String(describing: $0) } ?? "nil")"
+                    try? text.write(to: out, atomically: true, encoding: .utf8)
+                }
+            }
+            Logger.app.notice("web: title=\(browser.title, privacy: .public) parked=\(browser.webView?.window?.contentView?.frame.minX ?? -1 == 0 && browser.webView?.window?.alphaValue == 0, privacy: .public) fullscreen=\(browser.isPageFullscreen, privacy: .public)")
         case "mirror":
             guard let camera = (registry.module(.mirror) as? MirrorModule)?.camera else { break }
             switch argument {

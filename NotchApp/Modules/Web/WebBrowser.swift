@@ -85,12 +85,14 @@ enum WebAddress {
 /// Disabling the module tears it down completely.
 @MainActor
 @Observable
-final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
+final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private(set) var urlString = ""
     private(set) var title = ""
     private(set) var canGoBack = false
     private(set) var canGoForward = false
     private(set) var isLoading = false
+    /// The page asked for fullscreen; the Web page hides its toolbar so the page fills the notch.
+    private(set) var isPageFullscreen = false
 
     var searchEngine: SearchEngine {
         didSet { defaults.set(searchEngine.rawValue, forKey: Keys.engine) }
@@ -139,8 +141,11 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         configuration.websiteDataStore = WKWebsiteDataStore(forIdentifier: Self.dataStoreID)
         configuration.mediaTypesRequiringUserActionForPlayback = []
         // Element full screen would move the web view into WebKit's own window, out of the
-        // panel and out of reach of parking.
+        // panel and out of reach of parking. WebFullscreen fills the notch instead.
         configuration.preferences.isElementFullscreenEnabled = false
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: WebFullscreen.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
+        configuration.userContentController.add(self, name: WebFullscreen.messageName)
         let webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 800, height: 380), configuration: configuration)
         webView.navigationDelegate = self
         webView.uiDelegate = self
@@ -156,6 +161,8 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func stop() {
         observations = []
+        webView?.configuration.userContentController.removeScriptMessageHandler(forName: WebFullscreen.messageName)
+        isPageFullscreen = false
         webView?.stopLoading()
         webView?.removeFromSuperview()
         webView?.navigationDelegate = nil
@@ -220,6 +227,7 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
     func goForward() { webView?.goForward() }
     func reload() { webView?.reload() }
     func stopLoading() { webView?.stopLoading() }
+    func exitPageFullscreen() { webView?.evaluateJavaScript("document.exitFullscreen()") }
 
     func addBookmarkForCurrentPage() {
         guard !urlString.isEmpty, !bookmarks.contains(where: { $0.url == urlString }) else { return }
@@ -250,6 +258,17 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate {
         canGoForward = webView.canGoForward
         isLoading = webView.isLoading
         if let url = webView.url, url.scheme?.hasPrefix("http") == true { defaults.set(url.absoluteString, forKey: Keys.lastURL) }
+    }
+
+    /// A new page starts out of fullscreen (the old page's script state is gone).
+    nonisolated func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        MainActor.assumeIsolated { isPageFullscreen = false }
+    }
+
+    /// From WebFullscreen's script in the top frame.
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let on = message.body as? Bool else { return }
+        isPageFullscreen = on
     }
 
     /// Pages never get the camera or microphone: a parked page must not keep them running

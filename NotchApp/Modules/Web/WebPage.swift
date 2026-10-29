@@ -11,8 +11,11 @@ struct WebPage: View {
 
     var body: some View {
         VStack(spacing: Theme.Spacing.md) {
-            toolbar
-            bookmarks
+            // Fullscreen (WebFullscreen) gives the whole page area to the web view.
+            if !browser.isPageFullscreen {
+                toolbar
+                bookmarks
+            }
             WebViewHost(browser: browser)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Theme.Colors.surface)

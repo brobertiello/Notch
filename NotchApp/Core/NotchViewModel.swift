@@ -20,6 +20,8 @@ final class NotchViewModel {
     @ObservationIgnored var onOpen: (() -> Void)?
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored var onNotchClick: (() -> Void)?
+    /// The shape's size as drawn, every animation frame (see `PresentedSizeReporter`).
+    @ObservationIgnored var onPresentedSize: ((CGSize) -> Void)?
 
     init(geometry: NotchGeometry, registry: ModuleRegistry, settings: SettingsStore) {
         self.geometry = geometry

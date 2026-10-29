@@ -543,3 +543,21 @@ Owner check: the next time Claude asks a question, the notch should show it with
 - Home timer card: ‹ › arrows step through all timers (wrapping) and select the one shown.
   Without arrow use it still follows the featured timer.
 - Home media card: transport controls centered under the track details.
+
+## Web fullscreen inside the notch, hitbox follows the closing shape (2026-10-29)
+- WebKit's element fullscreen stays off (it moves the web view into a display-sized window).
+  Instead a page-world user script (`WebFullscreen.swift`, all frames) stands in for the
+  Fullscreen API: the requesting element is pinned over the viewport with inline `!important`
+  styles, `fullscreenElement`/`fullscreenEnabled` and the change events report it, and an
+  iframe asks its parent (postMessage) to pin the iframe element, up to the top frame. The top
+  frame tells the app, and the Web page hides its toolbar and bookmarks so the page fills the
+  panel; the notch's tabs stay. Esc, `exitFullscreen()` or the player's button leave. Frames
+  WebKit gives no user scripts (`srcdoc`, `about:blank`) still can't go fullscreen.
+- YouTube needed two more things: it requests fullscreen on `<html>` but its player listens on
+  its own element, so every element that subscribed to the change event gets its own copy; and
+  it only subscribes if `'onfullscreenchange' in element`, so the shim defines those handler
+  properties (WebKit drops them while its fullscreen is off).
+- Closing used to keep the window at full size (ignoring the mouse) until the spring settled,
+  600 ms later. Now an animatable modifier reports the shape's drawn size each frame and the
+  window is trimmed to it, so moving back over the shrinking notch hovers what is on screen.
+  This runs only during a shrink animation; it is not hover polling.

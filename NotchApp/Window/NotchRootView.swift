@@ -30,9 +30,29 @@ struct NotchRootView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
+        .modifier(PresentedSizeReporter(size: size) { [model] in model.onPresentedSize?($0) })
         .clipShape(shape)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .preferredColorScheme(.dark)
+    }
+}
+
+/// Reports the shape's in-flight size on every animation frame (SwiftUI re-runs an animatable
+/// modifier's body with the interpolated value), so the window — the mouse's hitbox — can
+/// shrink with the shape instead of waiting for the spring to settle.
+struct PresentedSizeReporter: ViewModifier, Animatable {
+    var size: CGSize
+    let report: (CGSize) -> Void
+
+    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(size.width, size.height) }
+        set { size = CGSize(width: newValue.first, height: newValue.second) }
+    }
+
+    func body(content: Content) -> some View {
+        report(size)
+        // Returning `content` unchanged lets SwiftUI skip this body entirely.
+        return content.transformEffect(.identity)
     }
 }
 

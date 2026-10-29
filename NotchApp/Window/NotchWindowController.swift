@@ -4,8 +4,8 @@ import SwiftUI
 
 /// Owns one screen's notch panel. Every mode/activity change goes through `apply`, which
 /// keeps the window frame equal to the visible shape so clicks outside it reach the apps
-/// underneath: the window grows *before* an expanding animation and shrinks *after* a
-/// collapsing one.
+/// underneath: the window grows *before* an expanding animation and shrinks *with* a
+/// collapsing one, frame by frame, so the hitbox never outlasts what's on screen.
 ///
 /// SwiftUI draws into a fixed-size canvas that stays centered on the notch and pinned to the
 /// top while the window resizes around it, so window resizes only clip — they never move the
@@ -25,6 +25,8 @@ final class NotchWindowController {
     private let container: NotchContainerView
     private var activityLoop: ObservationLoop?
     private var frameGeneration = 0
+    /// Set while a shrinking animation runs: the size the window is trimmed down toward.
+    private var shrinkTarget: CGSize?
     private var clickMonitors: [Any] = []
     private var hotKeys: [HotKeyCenter.Token] = []
     private var hoverCloseTask: Task<Void, Never>?
@@ -62,6 +64,7 @@ final class NotchWindowController {
 
         model.onOpen = { [weak self] in self?.open() }
         model.onClose = { [weak self] in self?.close() }
+        model.onPresentedSize = { [weak self] in self?.presentedSizeChanged($0) }
         model.onNotchClick = { [weak self] in
             // The second click of a double-click that opened the panel isn't a close.
             guard let self, Date().timeIntervalSince(expandedAt) > Self.notchClickGrace else { return }
@@ -176,6 +179,7 @@ final class NotchWindowController {
 
         guard animated else {
             frameGeneration += 1
+            shrinkTarget = nil
             model.apply(mode: mode, activity: activity)
             setWindowSize(target)
             panel.ignoresMouseEvents = false
@@ -197,12 +201,12 @@ final class NotchWindowController {
             setWindowSize(CGSize(width: max(target.width + Self.overshootMargin.width, current.width),
                                  height: max(target.height + Self.overshootMargin.height, current.height)))
             panel.ignoresMouseEvents = false
+            shrinkTarget = nil
         } else {
-            // Shrinking: until the window is trimmed, its now-empty parts must not swallow
-            // clicks meant for the apps below or re-trigger hover. Not while a mouse button is
-            // down, though: during a file drag a late release must still land on Notch rather
-            // than fall through to whatever is underneath (Finder would move the file there).
-            panel.ignoresMouseEvents = NSEvent.pressedMouseButtons == 0
+            // Shrinking: the window follows the shape down frame by frame (presentedSizeChanged),
+            // so the hitbox is always what's on screen — the empty space it leaves neither
+            // swallows clicks meant for the apps below nor holds hover.
+            shrinkTarget = target
         }
         withAnimation(Theme.Motion.expand) {
             model.apply(mode: mode, activity: activity)
@@ -210,8 +214,25 @@ final class NotchWindowController {
         Task { [weak self] in
             try? await Task.sleep(for: Self.settleDelay)
             guard let self, generation == frameGeneration else { return }
+            shrinkTarget = nil
             setWindowSize(target)
             panel.ignoresMouseEvents = false
+        }
+    }
+
+    /// While shrinking, trims the window to the shape's drawn size. Never below the target (the
+    /// spring dips under it before settling) and never larger than the window already is.
+    private func presentedSizeChanged(_ size: CGSize) {
+        guard let target = shrinkTarget else { return }
+        let generation = frameGeneration
+        let fitted = CGSize(width: max(size.width, target.width).rounded(.up),
+                            height: max(size.height, target.height).rounded(.up))
+        // Out of SwiftUI's update pass: resizing the window inside it loops "Update Constraints".
+        DispatchQueue.main.async { [weak self] in
+            guard let self, generation == frameGeneration, shrinkTarget != nil else { return }
+            let current = panel.frame.size
+            let next = CGSize(width: min(fitted.width, current.width), height: min(fitted.height, current.height))
+            if next != current { setWindowSize(next) }
         }
     }
 
