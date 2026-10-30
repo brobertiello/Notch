@@ -41,7 +41,7 @@ struct TabOrderTests {
         let (registry, _) = makeRegistry()
         #expect(registry.tabs(on: .left).map(\.id) == [.media, .shelf, .tools])
         #expect(registry.tabs(on: .right).map(\.id) == [.agents, .web, .mirror])
-        #expect(registry.tabOrder == [.home, .media, .shelf, .tools, .agents, .web, .mirror, .settings])
+        #expect(registry.tabOrder == [.home, .media, .shelf, .tools, .agents, .web, .mirror])
     }
 
     @Test("Moving a tab swaps it with its neighbour on the same side, and persists")

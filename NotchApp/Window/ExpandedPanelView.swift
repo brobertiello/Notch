@@ -21,8 +21,6 @@ struct ExpandedPanelView: View {
         switch model.visibleTab {
         case .home:
             HomePage(registry: model.registry)
-        case .settings:
-            SettingsPage(registry: model.registry, settings: model.settings)
         default:
             if let module = model.registry.module(model.visibleTab) {
                 module.pageView()
@@ -43,7 +41,7 @@ struct PanelHeader: View {
                 TabButton(title: "Home", isSelected: model.visibleTab == .home) { model.select(.home) }
                 ForEach(registry.tabs(on: .left), id: \.id) { module in
                     TabButton(title: module.title, isSelected: model.visibleTab == module.id,
-                              showsDot: module.needsAttention) { model.select(module.id) }
+                              indicator: module.tabIndicator) { model.select(module.id) }
                 }
             }
             .frame(width: sideWidth, alignment: .leading)
@@ -62,9 +60,10 @@ struct PanelHeader: View {
             HStack(spacing: Theme.Size.tabGap) {
                 ForEach(registry.tabs(on: .right), id: \.id) { module in
                     TabButton(title: module.title, isSelected: model.visibleTab == module.id,
-                              showsDot: module.needsAttention) { model.select(module.id) }
+                              indicator: module.tabIndicator) { model.select(module.id) }
                 }
-                SettingsButton(isSelected: model.visibleTab == .settings) { model.select(.settings) }
+                // The gear opens the Settings window (there's no Settings page in the panel).
+                SettingsButton { NotchCommands.openSettingsWindow() }
             }
             .frame(width: sideWidth, alignment: .trailing)
         }
@@ -75,18 +74,34 @@ struct PanelHeader: View {
 struct TabButton: View {
     let title: String
     let isSelected: Bool
-    var showsDot = false
+    var indicator: TabIndicator?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Theme.Spacing.sm) {
                 Text(title)
-                if showsDot {
+                switch indicator {
+                case .dot(let color):
                     Circle()
-                        .fill(Theme.Colors.statusNeedsYou)
+                        .fill(color)
                         .frame(width: Theme.Size.tabDot, height: Theme.Size.tabDot)
                         .accessibilityHidden(true)
+                case .count(let count):
+                    Text("\(count)")
+                        .font(Theme.Fonts.ui(Theme.FontSize.micro, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Theme.Colors.chipText)
+                        .padding(.horizontal, Theme.Spacing.sm)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(isSelected ? Theme.Colors.dashedBorder : Theme.Colors.chip))
+                case .symbol(let name):
+                    Image(systemName: name)
+                        .font(Theme.Fonts.ui(Theme.FontSize.micro))
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .accessibilityHidden(true)
+                case nil:
+                    EmptyView()
                 }
             }
             .font(Theme.Fonts.ui(Theme.FontSize.tab, weight: isSelected ? .semibold : .regular))
@@ -97,26 +112,35 @@ struct TabButton: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(showsDot ? "\(title), needs attention" : title)
+        .accessibilityLabel(accessibilityTitle)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
+extension TabButton {
+    fileprivate var accessibilityTitle: String {
+        switch indicator {
+        case .dot: "\(title), active"
+        case .count(let count): "\(title), \(count)"
+        case .symbol: "\(title), playing"
+        case nil: title
+        }
+    }
+}
+
 struct SettingsButton: View {
-    let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Image(systemName: "slider.horizontal.3")
                 .font(Theme.Fonts.ui(Theme.FontSize.body, weight: .medium))
-                .foregroundStyle(isSelected ? Theme.Colors.textEmphasis : Theme.Colors.textSecondary)
+                .foregroundStyle(Theme.Colors.textSecondary)
                 .frame(width: Theme.Size.iconButton, height: Theme.Size.iconButton)
-                .background(Circle().fill(isSelected ? Theme.Colors.chip : Color.clear))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Settings")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .help("Settings")
+        .accessibilityLabel("Open Settings")
     }
 }

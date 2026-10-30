@@ -35,6 +35,13 @@ final class NotchPanel: NSPanel {
     /// The panel lives in the menu bar area; don't let AppKit push it below the menu bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    /// Makes the open panel key so a field that appears on a click (not a click in the field
+    /// itself) can take typing straight away — the timer's minutes, the Find bar.
+    static func beginTextInputInVisiblePanel() {
+        let panel = NSApp.windows.lazy.compactMap { $0 as? NotchPanel }.first { $0.isVisible && $0.frame.height > 100 }
+        panel?.beginTextInput()
+    }
+
     /// Set by a field's submit action to keep typing after Return (the Find bar).
     var returnKeepsTextInput = false
 

@@ -7,6 +7,9 @@ struct ClipboardPanel: View {
     let history: ClipboardHistory
     /// Global shortcut label for this page ("Fn V").
     let shortcut: String
+    /// The row the arrow keys are on (the list is active).
+    var focusedID: UUID?
+    @AppStorage("showsKeyboardHints") private var showsHints = false
     /// "Clear" asks once more ("Clear all?") before wiping the history.
     @State private var confirmingClear = false
 
@@ -24,13 +27,13 @@ struct ClipboardPanel: View {
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVStack(spacing: Theme.Spacing.sm) {
                             ForEach(history.items) { item in
-                                ClipboardRow(item: item, history: history)
+                                ClipboardRow(item: item, history: history, isFocused: item.id == focusedID)
                             }
                         }
                     }
                     .frame(maxHeight: .infinity)
                 }
-                Text("Click to copy · ⌥-click to paste")
+                Text(showsHints ? "↑↓ select · ⏎ copy · ⌥⏎ paste · ⌫ remove" : "Click to copy · ⌥-click to paste")
                     .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.textTertiary)
                     .lineLimit(1)
@@ -88,6 +91,7 @@ struct ClipboardPanel: View {
 private struct ClipboardRow: View {
     let item: ClipboardItem
     let history: ClipboardHistory
+    var isFocused = false
 
     /// Characters of the item considered for the one-line preview.
     private static let previewLimit = 300
@@ -119,6 +123,7 @@ private struct ClipboardRow: View {
             .padding(.horizontal, Theme.Spacing.md)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
                 .fill(isCopied ? Theme.Colors.clipboardCopiedBg : Theme.Colors.surfaceRaised))
+            .overlay { if isFocused { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.Colors.accent, lineWidth: 2) } }
         }
         .buttonStyle(ToolsPlainButtonStyle())
         .help(String(item.text.prefix(Self.previewLimit)))

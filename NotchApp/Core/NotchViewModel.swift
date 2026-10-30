@@ -29,8 +29,8 @@ final class NotchViewModel {
         self.settings = settings
     }
 
-    /// Falls back to Home when the selected module has been disabled.
-    var visibleTab: ModuleID { registry.isEnabled(selectedTab) ? selectedTab : .home }
+    /// Falls back to Home when the selected module has been disabled (Settings is a window, never a page).
+    var visibleTab: ModuleID { registry.isEnabled(selectedTab) && selectedTab != .settings ? selectedTab : .home }
 
     var shapeSize: CGSize {
         NotchLayout.shapeSize(mode: mode, notchSize: geometry.notchSize, activityWidth: activity?.width)

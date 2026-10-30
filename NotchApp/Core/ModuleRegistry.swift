@@ -68,9 +68,9 @@ final class ModuleRegistry {
         if shown { settings.hiddenHomeCards.remove(id) } else { settings.hiddenHomeCards.insert(id) }
     }
 
-    /// Tab order used for ⌘1–⌘8: Home, left tabs, right tabs, Settings.
+    /// Tab order used for ⌘1–⌘8: Home, left tabs, right tabs.
     var tabOrder: [ModuleID] {
-        [.home] + tabs(on: .left).map(\.id) + tabs(on: .right).map(\.id) + [.settings]
+        [.home] + tabs(on: .left).map(\.id) + tabs(on: .right).map(\.id)
     }
 
     func setEnabled(_ id: ModuleID, _ on: Bool) {

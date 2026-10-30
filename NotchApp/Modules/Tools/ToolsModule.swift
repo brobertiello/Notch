@@ -16,6 +16,12 @@ final class ToolsModule: NotchModule {
     let todos = TodoStore(directory: TodoStore.defaultDirectory(),
                           syncsWithReminders: UserDefaults.standard.object(forKey: TodoStore.syncKey) as? Bool ?? true)
     let clipboard = ClipboardHistory()
+    var tabIndicator: TabIndicator? { timer.isRunning ? .dot(Theme.Colors.pomodoro) : nil }
+    var activity: ModuleActivity? {
+        let clipboardPart = clipboard.isPaused ? "clipboard paused" : "clipboard checked every 0.5 s"
+        return ModuleActivity(detail: (timer.isRunning ? "Timer running · " : "") + clipboardPart,
+                              level: timer.isRunning ? .active : .background)
+    }
 
     /// SPEC asked for ⌘⇧V, but a global ⌘⇧V would swallow "Paste and Match Style" in every app;
     /// Fn+V matches the Fn+Space toggle (docs/DECISIONS.md).

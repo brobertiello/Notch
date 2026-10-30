@@ -627,3 +627,25 @@ a critically damped spring's long tail made closing feel slow); expanding keeps 
 - **Reminders is the to-do list's source of truth** when synced (a "Notch" list by default); the local
   file is moved aside (`todos.json.moved-to-reminders`) after the one-time migration.
 
+
+## 2026-10-30 — UI polish
+
+- **Settings is a window, not a page.** The gear opens the Settings window directly; the in-panel Settings
+  page is gone and `.settings` left the tab order. Appearance (accent, swipes, haptics, hints) is a new pane.
+- **Accent color is a setting.** `Theme.Colors.accent` and its tints are derived from `AccentChoice`
+  (amber keeps its exact tokens; the others mix toward the token backgrounds). The root view is keyed on
+  the choice so a change redraws everything rather than threading the color through every view.
+- **System tab samples at 1 Hz while visible.** A deliberate exception to "no polling": CPU ticks, VM,
+  network and disk counters, GPU utilization and per-process stats have no change notifications. The
+  timer runs only while the System page is on screen and stops when the notch closes or the module is off.
+- **Temperatures use private IOHID calls** (`IOHIDEventSystemClient…`, looked up with `dlsym`), read-only.
+  If a macOS update removes them the readings just disappear. No GPU sensor or fan exists on this Mac, so
+  no fan readout. Top processes are limited to the owner's own (libproc without privileges).
+- **Recently played is Notch's own history** (JSON + thumbnails in Application Support, 24 tracks) —
+  MediaRemote has no history. It starts empty.
+- **Page navigation keys are Carbon hot keys** (arrows, Return, Space, Delete, P) registered only while
+  Shelf or Tools is showing, the panel was opened by click/shortcut (not hover) and no text field is
+  active — the panel still never becomes key. Quick Look uses `qlmanage -p` because `QLPreviewPanel`
+  needs a key window.
+- **Timers:** presets ordered by length (5 / 15 / 25) and shown only while stopped; up to 4 timers as
+  satellite rings.

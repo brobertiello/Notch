@@ -3,6 +3,8 @@ import SwiftUI
 /// Tools page To-do column (SPEC §2.2): done count, scrolling checklist, "Add a task" field.
 struct TodoPanel: View {
     let store: TodoStore
+    /// The row the arrow keys are on (the list is active).
+    var focusedID: UUID?
 
     @State private var draft = ""
 
@@ -20,7 +22,7 @@ struct TodoPanel: View {
                         ScrollView(.vertical, showsIndicators: false) {
                             LazyVStack(alignment: .leading, spacing: Theme.Size.todoRowGap) {
                                 ForEach(store.items) { item in
-                                    TodoRow(item: item, store: store).id(item.id)
+                                    TodoRow(item: item, store: store, isFocused: item.id == focusedID).id(item.id)
                                 }
                             }
                         }
@@ -86,6 +88,7 @@ struct TodoPanel: View {
 private struct TodoRow: View {
     let item: TodoItem
     let store: TodoStore
+    var isFocused = false
 
     @State private var isHovering = false
 
@@ -106,6 +109,9 @@ private struct TodoRow: View {
                 .padding(.horizontal, Theme.Spacing.xs)
             }
             .buttonStyle(ToolsPlainButtonStyle())
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+                .fill(isFocused ? Theme.Colors.surfaceRaised : .clear))
+            .overlay { if isFocused { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.Colors.accent, lineWidth: 2) } }
             .accessibilityLabel(item.text)
             .accessibilityValue(item.done ? "Done" : "Not done")
             .accessibilityHint("Toggles the task")

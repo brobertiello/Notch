@@ -6,6 +6,12 @@ import SwiftUI
 struct ShelfTile: View {
     let item: ShelfItem
     let store: ShelfStore
+    /// The keyboard's focus is on this tile.
+    var isFocused = false
+    @State private var isHovered = false
+
+    /// The × and the quick actions show on hover or focus, not on every tile.
+    private var showsControls: Bool { isHovered || isFocused }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,8 +24,22 @@ struct ShelfTile: View {
                             .overlay(ProgressView().controlSize(.small))
                     }
                 }
+                .overlay(alignment: .bottom) {
+                    if showsControls && !store.busy.contains(item.id) {
+                        ShelfQuickActions(item: item, store: store)
+                            .padding(Theme.Spacing.sm)
+                            .transition(.opacity)
+                    }
+                }
+                .overlay {
+                    if isFocused {
+                        RoundedRectangle(cornerRadius: Theme.Radius.innerCard + 3, style: .continuous)
+                            .strokeBorder(Theme.Colors.accent, lineWidth: 2)
+                            .padding(-3)
+                    }
+                }
                 .overlay(alignment: .bottomLeading) {
-                    if item.isPinned {
+                    if item.isPinned && !showsControls {
                         Image(systemName: "pin.fill")
                             .font(Theme.Fonts.ui(Theme.FontSize.micro, weight: .bold))
                             .foregroundStyle(Theme.Colors.accent)
@@ -48,7 +68,9 @@ struct ShelfTile: View {
         .accessibilityHint("Drag out to use the file")
         .accessibilityAction(named: "Open") { ShelfFileActions.open(item, store: store) }
         .accessibilityAction(named: item.isPinned ? "Unpin" : "Pin") { store.togglePin(item.id) }
-        .overlay(alignment: .topTrailing) { removeButton }
+        .overlay(alignment: .topTrailing) { if showsControls { removeButton.transition(.opacity) } }
+        .onHover { isHovered = $0 }
+        .animation(Theme.Motion.switchAnimation, value: showsControls)
         .contextMenu { ShelfItemMenu(item: item, store: store) }
     }
 
@@ -76,9 +98,44 @@ private struct ShelfPressDimStyle: ButtonStyle {
     }
 }
 
+/// Pin, copy path and the rest of the actions, on a dark strip over the tile's bottom edge.
+private struct ShelfQuickActions: View {
+    let item: ShelfItem
+    let store: ShelfStore
+
+    var body: some View {
+        HStack(spacing: 0) {
+            button(item.isPinned ? "pin.slash.fill" : "pin.fill", label: item.isPinned ? "Unpin" : "Pin") { store.togglePin(item.id) }
+            button("doc.on.doc", label: "Copy path") { store.copyPath(item) }
+            Menu { ShelfItemMenu(item: item, store: store) } label: {
+                Image(systemName: "ellipsis")
+                    .frame(maxWidth: .infinity, minHeight: Theme.Size.shelfQuickActionHeight)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .accessibilityLabel("More actions")
+        }
+        .font(Theme.Fonts.ui(Theme.FontSize.caption, weight: .semibold))
+        .foregroundStyle(Theme.Colors.textPrimary)
+        .frame(height: Theme.Size.shelfQuickActionHeight)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.Colors.notch.opacity(0.85)))
+    }
+
+    private func button(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .frame(maxWidth: .infinity, minHeight: Theme.Size.shelfQuickActionHeight)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
 /// Right-click actions for a Shelf item. Converting, resizing, compressing and zipping add a
 /// new item next to the original.
-private struct ShelfItemMenu: View {
+struct ShelfItemMenu: View {
     let item: ShelfItem
     let store: ShelfStore
 

@@ -38,7 +38,7 @@ struct ShelfHomeCard: View {
                 }
             }
             Spacer(minLength: 0)
-            Button { store.airDropAll() } label: { Text("AirDrop all") }
+            Button { store.airDropAll() } label: { ShelfAirDropLabel() }
                 .buttonStyle(ShelfButtonStyle(font: Theme.Fonts.small,
                                               paddingV: Theme.Size.shelfHomeButtonPadding,
                                               paddingH: Theme.Size.shelfHomeButtonPadding,

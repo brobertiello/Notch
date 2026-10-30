@@ -48,6 +48,7 @@ struct WebPage: View {
         case .zoomIn: browser.zoom(by: 1)
         case .zoomOut: browser.zoom(by: -1)
         case .actualSize: browser.zoom(by: 0)
+        default: break
         }
     }
 
@@ -126,11 +127,6 @@ struct WebPage: View {
 
             addressField
 
-            Button("Go", action: submit)
-                .buttonStyle(WebGoButtonStyle())
-                .disabled(trimmedAddress.isEmpty)
-                .accessibilityLabel("Go")
-
             if let tab = browser.selectedTab, let media = tab.media, media.hasVideo {
                 Button { browser.togglePictureInPicture(in: tab) } label: {
                     Image(systemName: media.isPictureInPicture ? "pip.exit" : "pip.enter")
@@ -140,11 +136,26 @@ struct WebPage: View {
                 .accessibilityLabel(media.isPictureInPicture ? "Back from Picture in Picture" : "Picture in Picture")
             }
 
-            WebBookmarksMenu(browser: browser, navigate: navigate)
-            WebPageMenu(browser: browser, find: { perform(.find) })
-            WebProtectionsMenu(browser: browser)
-            WebTabsMenu(browser: browser)
+            // The page tools as one grouped control.
+            HStack(spacing: 0) {
+                WebBookmarksMenu(browser: browser, navigate: navigate)
+                groupDivider
+                WebPageMenu(browser: browser, find: { perform(.find) })
+                groupDivider
+                WebProtectionsMenu(browser: browser)
+                groupDivider
+                WebTabsMenu(browser: browser)
+            }
+            .padding(.horizontal, 2)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.Colors.surface))
         }
+    }
+
+    private var groupDivider: some View {
+        Rectangle()
+            .fill(Theme.Colors.divider)
+            .frame(width: 1, height: Theme.Size.iconButton / 2.2)
+            .accessibilityHidden(true)
     }
 
     private var addressField: some View {
@@ -167,6 +178,10 @@ struct WebPage: View {
                 .lineLimit(1)
                 .onSubmit(submit)
                 .accessibilityLabel("Address")
+            Button("Go", action: submit)
+                .buttonStyle(WebGoButtonStyle())
+                .disabled(trimmedAddress.isEmpty)
+                .accessibilityLabel("Go")
             if browser.currentZoom != 1 {
                 Button(WebZoom.label(browser.currentZoom)) { browser.zoom(by: 0) }
                     .buttonStyle(.plain)
@@ -176,7 +191,8 @@ struct WebPage: View {
                     .accessibilityLabel("Zoom \(WebZoom.label(browser.currentZoom)), reset")
             }
         }
-        .padding(.horizontal, Theme.Spacing.lg)
+        .padding(.leading, Theme.Spacing.lg)
+        .padding(.trailing, Theme.Spacing.xs)
         .frame(height: Theme.Size.iconButton)
         .background(shape.fill(isPrivate ? Theme.Colors.webPrivateBg : Theme.Colors.input))
         .overlay { if isPrivate { shape.strokeBorder(Theme.Colors.webPrivateBorder) } }
@@ -355,7 +371,7 @@ private struct WebFindBar: View {
         .overlay(Capsule().strokeBorder(Theme.Colors.dashedBorder))
         .onAppear {
             // Typing goes straight to the bar.
-            (NSApp.windows.first { $0 is NotchPanel && $0.isVisible && $0.frame.height > 100 } as? NotchPanel)?.beginTextInput()
+            NotchPanel.beginTextInputInVisiblePanel()
             focused = true
         }
         .onChange(of: text) { search(backwards: false) }
@@ -890,8 +906,8 @@ private struct WebGoButtonBody: View {
             .font(Theme.Fonts.small)
             .foregroundStyle(isEnabled ? Theme.Colors.textPrimary : Theme.Colors.textQuaternary)
             .lineLimit(1)
-            .padding(.horizontal, Theme.Size.webGoPaddingH)
-            .frame(height: Theme.Size.iconButton)
+            .padding(.horizontal, Theme.Size.webGoPaddingH * 0.7)
+            .frame(height: Theme.Size.iconButton - Theme.Spacing.md)
             .background(shape.fill(Theme.Colors.chip))
             .opacity(configuration.isPressed ? 0.75 : 1)
             .contentShape(shape)

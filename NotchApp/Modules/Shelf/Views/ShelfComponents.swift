@@ -68,6 +68,41 @@ enum ShelfFileActions {
     static func open(_ item: ShelfItem, store: ShelfStore) {
         NSWorkspace.shared.open(store.fileURL(for: item))
     }
+
+    /// Space: Quick Look in its own window (the panel never takes the keyboard, so the preview
+    /// runs as qlmanage's); Space again closes it.
+    static func toggleQuickLook(_ item: ShelfItem, store: ShelfStore) {
+        if let running = quickLook, running.isRunning {
+            running.terminate()
+            quickLook = nil
+            return
+        }
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/qlmanage")
+        process.arguments = ["-p", store.fileURL(for: item).path]
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        try? process.run()
+        quickLook = process
+    }
+
+    private static var quickLook: Process?
+}
+
+/// Moves a focus index through a grid of `count` items, `columns` wide. Pure — tested.
+enum GridFocus {
+    static func move(_ index: Int?, count: Int, columns: Int, command: PageCommand) -> Int? {
+        guard count > 0 else { return nil }
+        guard let index else { return 0 }
+        let next: Int = switch command {
+        case .moveLeft: index - 1
+        case .moveRight: index + 1
+        case .moveUp: index - columns
+        case .moveDown: index + columns
+        default: index
+        }
+        return min(max(next, 0), count - 1)
+    }
 }
 
 /// QuickLook thumbnail when the store has one, otherwise the colored type badge. Fills its

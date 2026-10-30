@@ -11,6 +11,11 @@ final class MirrorModule: NotchModule {
     let tabSide = TabSide.right
 
     let camera = CameraController()
+    var activity: ModuleActivity? {
+        camera.state == .running
+            ? ModuleActivity(detail: "Camera on", level: .active, action: ("Stop", { [camera] in camera.stop() }))
+            : ModuleActivity(detail: "Camera off", level: .idle)
+    }
 
     func start() {}
 

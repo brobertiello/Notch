@@ -29,6 +29,11 @@ final class NotchWindowController {
     private var shrinkTarget: CGSize?
     private var clickMonitors: [Any] = []
     private var hotKeys: [HotKeyCenter.Token] = []
+    /// Arrows, Return, Space, Delete, P while the Shelf or Tools page shows (see `syncNavigationKeys`).
+    private var navigationKeys: [HotKeyCenter.Token] = []
+    private var tabLoop: ObservationLoop?
+    /// The panel opened by hovering ("Open on hover"): no keys are taken from the front app.
+    private var openedByHover = false
     private var hoverCloseTask: Task<Void, Never>?
     /// A menu from the panel (Web bookmarks, a context menu) is open; it can reach past the
     /// panel's edge, and moving onto it mustn't collapse a hover-opened panel.
@@ -101,6 +106,9 @@ final class NotchWindowController {
             guard let self else { return }
             apply(mode: model.mode, activity: activityCenter.current, animated: true)
         }
+        tabLoop = ObservationLoop(read: { [weak self] in _ = self?.model.visibleTab }) { [weak self] in
+            self?.syncNavigationKeys()
+        }
     }
 
     var isExpanded: Bool { model.mode == .expanded }
@@ -129,6 +137,7 @@ final class NotchWindowController {
         expandedAt = Date()
         apply(mode: .expanded, activity: activityCenter.current, animated: true)
         installCloseTriggers()
+        syncNavigationKeys()
         // VoiceOver can only reach a key window; for its users the panel takes focus on open.
         if NSWorkspace.shared.isVoiceOverEnabled {
             panel.beginTextInput()
@@ -333,6 +342,34 @@ final class NotchWindowController {
         } else if model.mode == .expanded {
             registerEscape()
         }
+        syncNavigationKeys()
+    }
+
+    /// Takes the navigation keys only while they mean something: the panel is open (not by
+    /// hovering) on the Shelf or Tools page and nothing is being typed.
+    private func syncNavigationKeys() {
+        let wanted = model.mode == .expanded && !openedByHover && !panel.wantsKeyForTextInput
+            && [.shelf, .tools].contains(model.visibleTab)
+        if !wanted {
+            navigationKeys.forEach(HotKeyCenter.shared.unregister)
+            navigationKeys.removeAll()
+            return
+        }
+        guard navigationKeys.isEmpty else { return }
+        let none = HotKeyCenter.Modifier.none
+        let keys: [(UInt32, UInt32, PageCommand)] = [
+            (HotKeyCenter.Key.left, none, .moveLeft), (HotKeyCenter.Key.right, none, .moveRight),
+            (HotKeyCenter.Key.up, none, .moveUp), (HotKeyCenter.Key.down, none, .moveDown),
+            (HotKeyCenter.Key.returnKey, none, .activate), (HotKeyCenter.Key.returnKey, HotKeyCenter.Modifier.option, .alternate),
+            (HotKeyCenter.Key.spaceBar, none, .preview), (HotKeyCenter.Key.delete, none, .delete), (HotKeyCenter.Key.p, none, .pin),
+        ]
+        for (key, modifiers, command) in keys {
+            if let token = HotKeyCenter.shared.register(keyCode: key, modifiers: modifiers, handler: {
+                NotificationCenter.default.post(name: NotchCommands.page, object: command)
+            }) {
+                navigationKeys.append(token)
+            }
+        }
     }
 
     private func registerHotKey(_ key: UInt32, _ modifiers: UInt32, handler: @escaping () -> Void) {
@@ -344,6 +381,9 @@ final class NotchWindowController {
     }
 
     private func removeCloseTriggers() {
+        navigationKeys.forEach(HotKeyCenter.shared.unregister)
+        navigationKeys.removeAll()
+        openedByHover = false
         clickMonitors.forEach(NSEvent.removeMonitor)
         clickMonitors.removeAll()
         hotKeys.forEach(HotKeyCenter.shared.unregister)
@@ -531,7 +571,12 @@ final class NotchWindowController {
         hoverCloseTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Theme.Motion.peekDelay))
             guard let self, !Task.isCancelled, model.mode == .closed else { return }
-            if settings.openOnHover { open() } else { peek() }
+            if settings.openOnHover {
+                openedByHover = true
+                open()
+            } else {
+                peek()
+            }
         }
     }
 

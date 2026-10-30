@@ -23,6 +23,7 @@ struct SettingsView: View {
             List(selection: $navigation.selection) {
                 Section {
                     sidebarRow(.general)
+                    sidebarRow(.appearance)
                     sidebarRow(.pages)
                 }
                 Section("Modules") {
@@ -60,6 +61,8 @@ struct SettingsView: View {
         switch selection ?? .general {
         case .general:
             GeneralSettingsPane(settings: settings)
+        case .appearance:
+            AppearanceSettingsPane(settings: settings)
         case .pages:
             PagesSettingsPane(registry: registry)
         case .module(let id):
@@ -103,11 +106,12 @@ final class SettingsNavigation {
 }
 
 enum SettingsSection: Hashable {
-    case general, pages, module(ModuleID), permissions, shortcuts, about
+    case general, appearance, pages, module(ModuleID), permissions, shortcuts, about
 
     var title: String {
         switch self {
         case .general: "General"
+        case .appearance: "Appearance"
         case .pages: "Pages"
         case .module(let id): id.rawValue.capitalized
         case .permissions: "Permissions"
@@ -119,6 +123,7 @@ enum SettingsSection: Hashable {
     var icon: String {
         switch self {
         case .general: "gearshape"
+        case .appearance: "paintpalette"
         case .pages: "rectangle.3.group"
         case .module: "puzzlepiece.extension"
         case .permissions: "lock.shield"

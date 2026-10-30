@@ -11,6 +11,10 @@ final class ShelfModule: NotchModule, FileDropHandling {
     let tabSide = TabSide.left
 
     let store: ShelfStore
+    var tabIndicator: TabIndicator? { store.items.isEmpty ? nil : .count(store.items.count) }
+    var activity: ModuleActivity? {
+        ModuleActivity(detail: store.items.isEmpty ? "Empty" : "\(store.items.count) items · one wake-up at the next expiry", level: .idle)
+    }
 
     /// UserDefaults key for the item lifetime in hours (settings UI arrives with M9).
     static let lifetimeHoursKey = "shelfLifetimeHours"

@@ -30,6 +30,9 @@ final class MediaController {
     private(set) var upNext: [QueueItem] = []
     /// False when the current player can't report its queue (Spotify, browsers).
     var upNextAvailable: Bool { nowPlaying?.bundleID == MediaSourceKind.musicBundleID }
+    /// Recently played (every player), newest first, without the current track.
+    private(set) var recentlyPlayed: [PlayedTrack] = []
+    @ObservationIgnored private let history = MediaHistory()
 
     var isPlaying: Bool { nowPlaying?.isPlaying ?? false }
 
@@ -61,6 +64,7 @@ final class MediaController {
     func start() {
         guard !isStarted else { return }
         isStarted = true
+        recentlyPlayed = history.recent(excluding: nil)
         observeWorkspace()
 
         guard let paths = AdapterRunner.Paths.bundled() else {
@@ -171,7 +175,11 @@ final class MediaController {
         guard new != nowPlaying else { return }
         let trackChanged = new?.trackKey != nowPlaying?.trackKey
         nowPlaying = new
-        if trackChanged { upNext = [] }
+        if trackChanged {
+            upNext = []
+            if let new { history.record(new) }
+            recentlyPlayed = history.recent(excluding: new?.trackKey)
+        }
         updateArtwork(trackChanged: trackChanged)
     }
 
@@ -186,6 +194,7 @@ final class MediaController {
             guard data != artworkSource else { return }
             artworkSource = data
             artwork = NSImage(data: data)
+            if let artwork { history.setArtwork(artwork, for: nowPlaying.trackKey) }
             return
         }
         guard trackChanged else { return }

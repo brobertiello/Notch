@@ -15,6 +15,10 @@ final class AgentsModule: NotchModule {
 
     let store = AgentStore()
     var needsAttention: Bool { store.needsAttention }
+    var activity: ModuleActivity? {
+        let count = store.sessions.count
+        return ModuleActivity(detail: "Listening on localhost · \(count == 1 ? "1 session" : "\(count) sessions")", level: .idle)
+    }
 
     static let installHint = "Install the Claude Code hooks in Settings"
 

@@ -19,6 +19,8 @@ final class SettingsStore {
         static let notchCalibration = "notchCalibration"
         static let trackpadSwipes = "trackpadSwipes"
         static let hapticFeedback = "hapticFeedback"
+        static let accent = "accentColor"
+        static let showsKeyboardHints = "showsKeyboardHints"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -44,6 +46,17 @@ final class SettingsStore {
     /// A trackpad tap when a swipe acts or a dragged file reaches a drop zone.
     var hapticFeedback: Bool {
         didSet { defaults.set(hapticFeedback, forKey: Key.hapticFeedback) }
+    }
+    /// Settings › Appearance › Accent: tabs, focus rings, the needs-you dot, Allow buttons, toasts.
+    var accent: AccentChoice {
+        didSet {
+            defaults.set(accent.rawValue, forKey: Key.accent)
+            Theme.Colors.accentChoice = accent
+        }
+    }
+    /// Shortcut hints under lists and the Shelf.
+    var showsKeyboardHints: Bool {
+        didSet { defaults.set(showsKeyboardHints, forKey: Key.showsKeyboardHints) }
     }
     /// Mirrors `SMAppService.mainApp`; the system is the source of truth.
     private(set) var launchAtLogin: Bool
@@ -77,12 +90,15 @@ final class SettingsStore {
         showOnExternalDisplays = defaults.object(forKey: Key.showOnExternalDisplays) as? Bool ?? false
         trackpadSwipes = defaults.object(forKey: Key.trackpadSwipes) as? Bool ?? true
         hapticFeedback = defaults.object(forKey: Key.hapticFeedback) as? Bool ?? true
+        accent = defaults.string(forKey: Key.accent).flatMap(AccentChoice.init(rawValue:)) ?? .amber
+        showsKeyboardHints = defaults.object(forKey: Key.showsKeyboardHints) as? Bool ?? false
         tabOrder = (defaults.stringArray(forKey: Key.tabOrder) ?? []).compactMap(ModuleID.init(rawValue:))
         hiddenHomeCards = Set((defaults.stringArray(forKey: Key.hiddenHomeCards) ?? []).compactMap(ModuleID.init(rawValue:)))
         toggleShortcut = defaults.string(forKey: Key.toggleShortcut).flatMap(ToggleShortcut.init(rawValue:)) ?? .fnSpace
         notchCalibration = defaults.data(forKey: Key.notchCalibration)
             .flatMap { try? JSONDecoder().decode(NotchCalibration.self, from: $0) } ?? .standard
         launchAtLogin = SMAppService.mainApp.status == .enabled
+        Theme.Colors.accentChoice = accent
     }
 
     func setModule(_ id: ModuleID, enabled: Bool) {

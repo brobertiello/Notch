@@ -30,4 +30,8 @@ enum NotchCommands {
 /// them; other pages ignore them).
 enum PageCommand: Sendable {
     case find, findNext, findPrevious, zoomIn, zoomOut, actualSize
+    /// List and grid navigation on the Shelf and Tools pages (registered only while one of them shows).
+    case moveLeft, moveRight, moveUp, moveDown
+    /// Return; ⌥Return; Space; Delete; P.
+    case activate, alternate, preview, delete, pin
 }

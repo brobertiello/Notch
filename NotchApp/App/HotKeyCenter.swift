@@ -18,6 +18,14 @@ final class HotKeyCenter {
         static let equal = UInt32(kVK_ANSI_Equal)
         static let minus = UInt32(kVK_ANSI_Minus)
         static let zero = UInt32(kVK_ANSI_0)
+        static let p = UInt32(kVK_ANSI_P)
+        static let left = UInt32(kVK_LeftArrow)
+        static let right = UInt32(kVK_RightArrow)
+        static let up = UInt32(kVK_UpArrow)
+        static let down = UInt32(kVK_DownArrow)
+        static let returnKey = UInt32(kVK_Return)
+        static let spaceBar = UInt32(kVK_Space)
+        static let delete = UInt32(kVK_Delete)
         static let digits: [UInt32] = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4,
                                        kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8].map(UInt32.init)
     }

@@ -40,6 +40,7 @@ struct PomodoroRing: View {
     let diameter: CGFloat
     let lineWidth: CGFloat
     var lineCap: CGLineCap = .round
+    var color: Color = Theme.Colors.pomodoro
 
     var body: some View {
         ZStack {
@@ -50,7 +51,7 @@ struct PomodoroRing: View {
                 Circle()
                     .inset(by: lineWidth)
                     .trim(from: 0, to: min(fraction, 1))
-                    .stroke(Theme.Colors.pomodoro, style: StrokeStyle(lineWidth: lineWidth, lineCap: lineCap))
+                    .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: lineCap))
                     .rotationEffect(.degrees(-90))
             }
         }
@@ -78,6 +79,13 @@ enum PomodoroText {
         let label = machine.phase.label.uppercased()
         guard machine.phase == .focus else { return label }
         return "\(label) · \(machine.cyclePosition) OF \(PomodoroMachine.focusSessionsPerLongBreak)"
+    }
+
+    /// "Timer 2 of 3" (the selected timer's place), "1 timer" when there's only one.
+    static func timerCount(_ timers: PomodoroTimerSet) -> String {
+        let count = timers.slots.count
+        guard count > 1 else { return "1 timer" }
+        return "Timer \(timers.number(of: timers.selectedID)) of \(count)"
     }
 
     /// "1 focus session today", "3 focus sessions today".

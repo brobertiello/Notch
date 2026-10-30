@@ -13,14 +13,6 @@ struct GeneralSettingsPane: View {
             } header: {
                 Text("Behavior")
             }
-            Section {
-                Toggle("Two-finger swipes over the notch", isOn: $settings.trackpadSwipes)
-                Toggle("Haptic feedback", isOn: $settings.hapticFeedback)
-            } header: {
-                Text("Trackpad")
-            } footer: {
-                Text("Swipe down to open, up to close, left or right over music for the previous or next track (±10 s for the Web page).")
-            }
             NotchAlignmentSection(settings: settings)
             Section("Startup") {
                 Toggle("Launch at login", isOn: Binding(get: { settings.launchAtLogin },

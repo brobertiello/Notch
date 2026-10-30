@@ -87,9 +87,12 @@ struct TodayCard: View {
         .accessibilityElement(children: .combine)
     }
 
+    /// Today's next event, else tomorrow's first.
+    private var shownEvent: CalendarEvent? { calendar.nextEvent ?? calendar.tomorrowEvent }
+
     private var eventTitle: String {
         switch calendar.access {
-        case .granted: calendar.nextEvent?.title ?? "No more events today"
+        case .granted: shownEvent?.title ?? "No more events today"
         case .denied: "Calendar access is off"
         case .notDetermined: "Calendar"
         }
@@ -98,9 +101,10 @@ struct TodayCard: View {
     private var eventDetail: String? {
         switch calendar.access {
         case .granted:
-            guard let event = calendar.nextEvent else { return nil }
-            if event.isAllDay { return "All day" }
-            return (event.start..<event.end).formatted(.interval.hour().minute())
+            guard let event = shownEvent else { return nil }
+            let tomorrow = calendar.nextEvent == nil ? "No more events today · Tomorrow " : ""
+            if event.isAllDay { return tomorrow + "all day" }
+            return tomorrow + (event.start..<event.end).formatted(.interval.hour().minute())
         case .denied:
             return "Allow in System Settings › Privacy & Security › Calendars"
         case .notDetermined:
@@ -109,7 +113,7 @@ struct TodayCard: View {
     }
 
     private var eventColor: Color {
-        guard calendar.access == .granted, let rgb = calendar.nextEvent?.color else { return Theme.Colors.statusIdle }
+        guard calendar.access == .granted, let rgb = shownEvent?.color else { return Theme.Colors.statusIdle }
         return Color(.sRGB, red: rgb.red, green: rgb.green, blue: rgb.blue)
     }
 }

@@ -19,6 +19,7 @@ protocol InAppPlaybackControls: AnyObject {
 @Observable
 final class InAppPlayback {
     struct State: Equatable {
+        var isPlaying = false
         var isMuted = false
         var hasVideo = false
         var isPictureInPicture = false

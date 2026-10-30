@@ -38,6 +38,7 @@ final class DebugControl {
         case "spotify": media.select(.spotify)
         case "music": media.select(.appleMusic)
         case "upnext": media.refreshUpNext()
+        case "large", "compact": UserDefaults.standard.set(action == "large", forKey: "mediaLargeArtwork")
         case let other where other.hasPrefix("play-upnext-"):
             if let index = Int(other.dropFirst("play-upnext-".count)), media.upNext.indices.contains(index - 1) {
                 media.play(media.upNext[index - 1])

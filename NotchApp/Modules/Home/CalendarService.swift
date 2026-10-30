@@ -25,6 +25,8 @@ final class CalendarService {
 
     private(set) var access: Access
     private(set) var nextEvent: CalendarEvent?
+    /// Tomorrow's first event, shown once today has nothing left.
+    private(set) var tomorrowEvent: CalendarEvent?
 
     @ObservationIgnored private let store = EKEventStore()
     @ObservationIgnored private var changeObserver: NSObjectProtocol?
@@ -55,8 +57,10 @@ final class CalendarService {
         switch access {
         case .granted:
             nextEvent = Self.nextEvent(in: loadToday(), now: now())
+            tomorrowEvent = nextEvent == nil ? Self.firstEvent(in: loadDay(offset: 1)) : nil
         case .denied:
             nextEvent = nil
+            tomorrowEvent = nil
         case .notDetermined:
             requestAccess()
         }
@@ -74,9 +78,11 @@ final class CalendarService {
         }
     }
 
-    private func loadToday() -> [CalendarEvent] {
-        let date = now()
+    private func loadToday() -> [CalendarEvent] { loadDay(offset: 0) }
+
+    private func loadDay(offset: Int) -> [CalendarEvent] {
         let calendar = Calendar.current
+        guard let date = calendar.date(byAdding: .day, value: offset, to: now()) else { return [] }
         let startOfDay = calendar.startOfDay(for: date)
         guard let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else { return [] }
         let predicate = store.predicateForEvents(withStart: startOfDay, end: endOfDay, calendars: nil)
@@ -100,6 +106,12 @@ final class CalendarService {
         case .notDetermined: .notDetermined
         default: .denied
         }
+    }
+
+    /// A day's first timed event, else its first all-day one.
+    nonisolated static func firstEvent(in events: [CalendarEvent]) -> CalendarEvent? {
+        let byStart: (CalendarEvent, CalendarEvent) -> Bool = { $0.start == $1.start ? $0.title < $1.title : $0.start < $1.start }
+        return events.filter { !$0.isAllDay }.min(by: byStart) ?? events.filter(\.isAllDay).min(by: byStart)
     }
 
     /// The event in progress or the next one to start, among today's timed events that haven't

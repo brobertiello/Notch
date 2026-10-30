@@ -28,6 +28,8 @@ struct NotchRootView: View {
             }
         }
         .frame(width: size.width, height: size.height, alignment: .top)
+        // A new accent redraws everything that uses it.
+        .id(model.settings.accent)
         .clipShape(shape)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .modifier(PresentedShape(size: size, report: { [model] in model.onPresentedSize?($0) }) { presented in

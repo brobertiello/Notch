@@ -20,6 +20,11 @@ protocol NotchModule: AnyObject {
     var tabSide: TabSide { get }
     /// Shows a small dot on the tab (e.g. Agents while a permission request is pending).
     var needsAttention: Bool { get }
+    /// What the tab shows beside its title: something playing, a timer running, an item count.
+    /// Defaults to the accent dot while `needsAttention`.
+    var tabIndicator: TabIndicator? { get }
+    /// What the module is doing right now, for System › Notch (nil: nothing running).
+    var activity: ModuleActivity? { get }
     /// Home grid columns the Home card spans (SPEC §2.2: Claude agents spans 2).
     var homeCardSpan: Int { get }
 
@@ -31,8 +36,26 @@ protocol NotchModule: AnyObject {
     func settingsView() -> AnyView?
 }
 
+/// One line of System › Notch: what a module is doing, how busy that is, and a way to stop it.
+struct ModuleActivity {
+    enum Level { case active, background, idle }
+
+    var detail: String
+    var level: Level
+    var action: (label: String, perform: @MainActor () -> Void)?
+}
+
+/// A tab's live status mark.
+enum TabIndicator: Equatable {
+    case dot(Color)
+    case count(Int)
+    case symbol(String)
+}
+
 extension NotchModule {
     var needsAttention: Bool { false }
+    var tabIndicator: TabIndicator? { needsAttention ? .dot(Theme.Colors.statusNeedsYou) : nil }
+    var activity: ModuleActivity? { nil }
     var homeCardSpan: Int { 1 }
     func homeCard() -> AnyView? { nil }
     func settingsView() -> AnyView? { nil }

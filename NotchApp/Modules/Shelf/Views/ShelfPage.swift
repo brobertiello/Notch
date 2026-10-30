@@ -4,6 +4,9 @@ import SwiftUI
 /// AirDrop all / Clear shelf and the store's status line.
 struct ShelfPage: View {
     let store: ShelfStore
+    /// The tile the arrow keys are on.
+    @State private var focusedID: UUID?
+    @AppStorage("showsKeyboardHints") private var showsHints = false
 
     private static let columns = Array(
         repeating: GridItem(.flexible(minimum: 0), spacing: Theme.Size.shelfGridGap, alignment: .top),
@@ -17,6 +20,34 @@ struct ShelfPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear { store.pruneMissingFiles() }
+        .onReceive(NotificationCenter.default.publisher(for: NotchCommands.page)) { note in
+            guard let command = note.object as? PageCommand else { return }
+            perform(command)
+        }
+    }
+
+    /// ← → ↑ ↓ move, Return opens, Space previews, Delete removes, P pins.
+    private func perform(_ command: PageCommand) {
+        let items = store.items
+        let index = items.firstIndex { $0.id == focusedID }
+        switch command {
+        case .moveLeft, .moveRight, .moveUp, .moveDown:
+            if let next = GridFocus.move(index, count: items.count, columns: Self.columns.count, command: command) {
+                focusedID = items[next].id
+            }
+        case .activate:
+            if let index { ShelfFileActions.open(items[index], store: store) }
+        case .preview:
+            if let index { ShelfFileActions.toggleQuickLook(items[index], store: store) }
+        case .delete:
+            guard let index else { return }
+            focusedID = items.indices.contains(index + 1) ? items[index + 1].id : (index > 0 ? items[index - 1].id : nil)
+            store.remove(items[index].id)
+        case .pin:
+            if let index { store.togglePin(items[index].id) }
+        default:
+            break
+        }
     }
 
     private var section: some View {
@@ -47,7 +78,7 @@ struct ShelfPage: View {
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.Colors.textTertiary)
             Spacer(minLength: Theme.Spacing.md)
-            Text("Drop files here · drag out to use · right-click for more")
+            Text(showsHints ? "← → move · Space Quick Look · ⏎ open · P pin · ⌫ remove" : "Drop files here · drag out to use · right-click for more")
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.Colors.textTertiary)
         }
@@ -61,7 +92,7 @@ struct ShelfPage: View {
         return ScrollView(.vertical, showsIndicators: false) {
             LazyVGrid(columns: Self.columns, spacing: Theme.Size.shelfGridGap) {
                 ForEach(store.items) { item in
-                    ShelfTile(item: item, store: store)
+                    ShelfTile(item: item, store: store, isFocused: item.id == focusedID)
                 }
             }
             .padding(overhang)

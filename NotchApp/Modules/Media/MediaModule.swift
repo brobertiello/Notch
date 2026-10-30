@@ -11,6 +11,14 @@ final class MediaModule: NotchModule {
     let tabSide = TabSide.left
 
     let controller: MediaController
+    var tabIndicator: TabIndicator? { controller.isPlaying ? .dot(Theme.Colors.statusDone) : nil }
+    var activity: ModuleActivity? {
+        switch controller.backend {
+        case .adapter: ModuleActivity(detail: "Now-playing stream, no polling", level: .background)
+        case .playerNotifications: ModuleActivity(detail: "Player notifications", level: .background)
+        case .starting: nil
+        }
+    }
     let volume = SystemVolume()
 
     private let activityCenter: ActivityCenter

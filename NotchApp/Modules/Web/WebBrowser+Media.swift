@@ -56,7 +56,7 @@ extension WebBrowser: InAppPlaybackControls {
             skip: { [weak self] in self?.mediaCommand("skip", $0) },
             seek: { [weak self] in self?.mediaCommand("seek", $0) }
         ))
-        playback.update(InAppPlayback.State(isMuted: media.isMuted, hasVideo: media.hasVideo,
+        playback.update(InAppPlayback.State(isPlaying: media.isPlaying, isMuted: media.isMuted, hasVideo: media.hasVideo,
                                             isPictureInPicture: media.isPictureInPicture, site: site))
     }
 

@@ -200,6 +200,36 @@ enum AgentText {
         }
     }
 
+    /// Tail dot colors: commands blue, edits amber, reads grey.
+    static func toolColor(_ tool: String) -> Color {
+        switch tool {
+        case "Bash": Theme.Colors.statusWorking
+        case "Edit", "MultiEdit", "Write", "NotebookEdit": Theme.Colors.accent
+        case "Task", "Agent": Theme.Colors.pomodoroLongBreak
+        default: Theme.Colors.textTertiary
+        }
+    }
+
+    /// How long an activity lasted: until the next one, or "now" while it's still running.
+    static func took(_ item: AgentActivity, next: AgentActivity?, stillRunning: Bool) -> String {
+        guard item.tool != nil else { return "" }
+        if stillRunning { return "now" }
+        guard let next else { return "" }
+        let seconds = max(0, next.time.timeIntervalSince(item.time))
+        return seconds < 60 ? "\(Int(seconds))s" : "\(Int(seconds / 60))m"
+    }
+
+    /// "api in 4m: “All 42 tests pass.”" for the away banner.
+    static func awaySummary(_ task: FinishedTask) -> String {
+        var text = task.sessionName
+        if let duration = task.duration, duration >= 1 {
+            text += duration < 60 ? " in \(Int(duration))s" : " in \(Int(duration / 60))m"
+        }
+        if task.failed { text += " (failed)" }
+        if let message = task.message { text += ": “\(message.prefix(60))\(message.count > 60 ? "…" : "")”" }
+        return text
+    }
+
     /// "4m · 2:31 PM": how long the turn took, and when it ended.
     static func finishedDetail(_ task: FinishedTask) -> String {
         let time = task.finishedAt.formatted(date: .omitted, time: .shortened)

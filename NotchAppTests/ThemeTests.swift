@@ -90,6 +90,7 @@ struct ThemeTests {
             "status.failed": Theme.Colors.statusFailed,
             "pomodoro": Theme.Colors.pomodoro,
             "pomodoroText": Theme.Colors.pomodoroText,
+            "pomodoroLongBreak": Theme.Colors.pomodoroLongBreak,
             "airdrop.border": Theme.Colors.airdropBorder,
             "airdrop.bg": Theme.Colors.airdropBg,
             "airdrop.text": Theme.Colors.airdropText,
@@ -261,6 +262,27 @@ struct ThemeTests {
         "size.pomodoro.listRingStroke": Theme.Size.pomodoroListRingStroke,
         "size.pomodoro.listRowPaddingV": Theme.Size.pomodoroListRowPaddingV,
         "size.pomodoro.listGap": Theme.Size.pomodoroListGap,
+        "size.shelf.quickActionHeight": Theme.Size.shelfQuickActionHeight,
+        "size.system.sideWidth": Theme.Size.systemSideWidth,
+        "size.system.tileLabelWidth": Theme.Size.systemTileLabelWidth,
+        "size.system.processValueWidth": Theme.Size.systemProcessValueWidth,
+        "size.media.artCompact": Theme.Size.mediaArtCompact,
+        "size.media.compactPlayerHeight": Theme.Size.mediaCompactPlayerHeight,
+        "size.media.largeArtColumn": Theme.Size.mediaLargeArtColumn,
+        "size.media.transportCompact": Theme.Size.mediaTransportCompact,
+        "size.media.playCompact": Theme.Size.mediaPlayCompact,
+        "size.media.controlsHeight": Theme.Size.mediaControlsHeight,
+        "size.media.recentRowArt": Theme.Size.mediaRecentRowArt,
+        "size.media.recentRowsVisible": Theme.Size.mediaRecentRowsVisible,
+        "size.media.recentTileColumns": Theme.Size.mediaRecentTileColumns,
+        "size.pomodoro.satelliteHome": Theme.Size.pomodoroSatelliteHome,
+        "size.pomodoro.satelliteHomeStroke": Theme.Size.pomodoroSatelliteHomeStroke,
+        "size.pomodoro.satelliteTools": Theme.Size.pomodoroSatelliteTools,
+        "size.pomodoro.satelliteToolsStroke": Theme.Size.pomodoroSatelliteToolsStroke,
+        "size.pomodoro.presetsWidth": Theme.Size.pomodoroPresetsWidth,
+        "size.pomodoro.deleteButton": Theme.Size.pomodoroDeleteButton,
+        "size.pomodoro.innerButtonHome": Theme.Size.pomodoroInnerButtonHome,
+        "size.pomodoro.innerButtonTools": Theme.Size.pomodoroInnerButtonTools,
         "size.todo.checkbox": Theme.Size.todoCheckbox,
         "size.todo.checkboxBorder": Theme.Size.todoCheckboxBorder,
         "size.todo.checkboxRadius": Theme.Size.todoCheckboxRadius,
@@ -283,6 +305,9 @@ struct ThemeTests {
         "size.agents.idleRingWidth": Theme.Size.agentsIdleRingWidth,
         "size.agents.activityTimeWidth": Theme.Size.agentsActivityTimeWidth,
         "size.agents.toolIconWidth": Theme.Size.agentsToolIconWidth,
+        "size.agents.toolNameWidth": Theme.Size.agentsToolNameWidth,
+        "size.agents.tookWidth": Theme.Size.agentsTookWidth,
+        "size.agents.contextRing": Theme.Size.agentsContextRing,
         "size.agents.awayIndent": Theme.Size.agentsAwayIndent,
         "size.agents.activityGap": Theme.Size.agentsActivityGap,
         "size.agents.detailsGap": Theme.Size.agentsDetailsGap,
@@ -385,5 +410,24 @@ struct ThemeTests {
         let switchSpec = try #require(motion["switch"] as? String)
         let switchMs = try #require(switchSpec.split(separator: "ms").first.flatMap { Double($0) })
         #expect(close(Theme.Motion.switchDuration, switchMs / 1000))
+    }
+
+    // MARK: Accent
+
+    @Test func accentOptionsMatchTokens() throws {
+        let options = try #require(try Self.loadTokens()["accentOptions"] as? [String: String])
+        #expect(Set(options.keys) == Set(AccentChoice.allCases.map(\.rawValue)))
+        for choice in AccentChoice.allCases {
+            let text = try #require(options[choice.rawValue]).dropFirst()
+            #expect(UInt32(text, radix: 16) == choice.hex, "accentOptions.\(choice.rawValue)")
+        }
+        #expect(AccentChoice.amber.hex == Theme.Colors.hex["accent"])
+    }
+
+    @Test func mixMovesEachChannel() {
+        #expect(Theme.Colors.mix(0x000000, 0xFFFFFF, 0.5) == 0x808080)
+        #expect(Theme.Colors.mix(0x102030, 0x102030, 0.7) == 0x102030)
+        #expect(Theme.Colors.mix(0x000000, 0xF5A623, 1) == 0xF5A623)
+        #expect(Theme.Colors.mix(0x000000, 0xF5A623, 0) == 0x000000)
     }
 }

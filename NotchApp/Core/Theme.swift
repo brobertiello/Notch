@@ -31,6 +31,7 @@ enum Theme {
             "status.idleRing": 0x6B6B72,
             "status.failed": 0xFF5F57,
             "pomodoro": 0xFF7A45,
+            "pomodoroLongBreak": 0xBF8CFF,
             "pomodoroText": 0xFF9A6E,
             "airdrop.border": 0x5AA9FF,
             "airdrop.bg": 0x0F1A26,
@@ -74,6 +75,21 @@ enum Theme {
             Color(hex: hex[path]!)
         }
 
+        /// The token for amber; for another accent, `base` mixed toward it by `amount`.
+        private static func derived(_ path: String, from base: UInt32, _ amount: Double) -> Color {
+            guard accentChoice != .amber else { return token(path) }
+            return Color(hex: mix(base, accentChoice.hex, amount))
+        }
+
+        /// `a` moved `t` of the way to `b`, per channel. Pure — tested.
+        static func mix(_ a: UInt32, _ b: UInt32, _ t: Double) -> UInt32 {
+            func channel(_ shift: UInt32) -> UInt32 {
+                let x = Double((a >> shift) & 0xFF), y = Double((b >> shift) & 0xFF)
+                return UInt32((x + (y - x) * min(max(t, 0), 1)).rounded()) << shift
+            }
+            return channel(16) | channel(8) | channel(0)
+        }
+
         static let notch = token("notch")
         static let surface = token("surface")
         static let surfaceRaised = token("surfaceRaised")
@@ -88,12 +104,16 @@ enum Theme {
         static let textQuaternary = token("textQuaternary")
         static let textEmphasis = token("textEmphasis")
         static let textOnAccent = token("textOnAccent")
-        static let accent = token("accent")
-        static let accentTintBg = token("accentTintBg")
-        static let accentTintBorder = token("accentTintBorder")
-        static let accentTextMuted = token("accentTextMuted")
+        /// Settings › Appearance › Accent (set by `SettingsStore`, read on the main thread). Amber uses
+        /// its exact tokens; the other choices derive their tints from the accent.
+        nonisolated(unsafe) static var accentChoice = AccentChoice.amber
+
+        static var accent: Color { derived("accent", from: 0x000000, 1) }
+        static var accentTintBg: Color { derived("accentTintBg", from: 0x000000, 0.12) }
+        static var accentTintBorder: Color { derived("accentTintBorder", from: 0x141416, 0.22) }
+        static var accentTextMuted: Color { derived("accentTextMuted", from: 0x8E8E96, 0.55) }
         static let chipText = token("chipText")
-        static let statusNeedsYou = token("status.needsYou")
+        static var statusNeedsYou: Color { derived("status.needsYou", from: 0x000000, 1) }
         static let statusWorking = token("status.working")
         static let statusDone = token("status.done")
         static let statusIdle = token("status.idle")
@@ -101,6 +121,7 @@ enum Theme {
         static let statusIdleRing = token("status.idleRing")
         static let statusFailed = token("status.failed")
         static let pomodoro = token("pomodoro")
+        static let pomodoroLongBreak = token("pomodoroLongBreak")
         static let pomodoroText = token("pomodoroText")
         static let airdropBorder = token("airdrop.border")
         static let airdropBg = token("airdrop.bg")
@@ -136,11 +157,11 @@ enum Theme {
         /// the permission card's command block, and the ring around the pulsing ear dot.
         static let agentsRowBg = token("agents.rowBg")
         static let agentsRowIdleBg = token("agents.rowIdleBg")
-        static let agentsRowNeedsYouBorder = token("agents.rowNeedsYouBorder")
+        static var agentsRowNeedsYouBorder: Color { derived("agents.rowNeedsYouBorder", from: 0x000000, 0.36) }
         static let agentsSelectedBorder = token("agents.selectedBorder")
         static let agentsCommandBg = token("agents.commandBg")
         static let agentsCommandText = token("agents.commandText")
-        static let agentsDotHalo = token("agents.dotHalo")
+        static var agentsDotHalo: Color { derived("agents.dotHalo", from: 0x000000, 0.22) }
         /// Mirror page camera area (behind the placeholder / before the first frame).
         static let mirrorPreviewBg = token("mirror.previewBg")
         /// Private tabs: the address field and tab pill tint, and their glyph and text.
@@ -271,10 +292,26 @@ enum Theme {
         static let mediaWaveformPageHeight: CGFloat = 30
         static let mediaWaveformPageBar: CGFloat = 4
         static let mediaWaveformPageGap: CGFloat = 3
+        /// Media page: the compact player (C) and the large-artwork layout (D).
+        /// System tab.
+        static let systemSideWidth: CGFloat = 250
+        static let systemTileLabelWidth: CGFloat = 132
+        static let systemProcessValueWidth: CGFloat = 52
+        static let mediaArtCompact: CGFloat = 140
+        static let mediaCompactPlayerHeight: CGFloat = 172
+        static let mediaLargeArtColumn: CGFloat = 370
+        static let mediaTransportCompact: CGFloat = 36
+        static let mediaPlayCompact: CGFloat = 42
+        static let mediaControlsHeight: CGFloat = 28
+        static let mediaRecentRowArt: CGFloat = 28
+        static let mediaRecentRowsVisible: CGFloat = 4
+        static let mediaRecentTileColumns: CGFloat = 6
 
         static let shelfSectionPadding: CGFloat = 18
         static let shelfGridGap: CGFloat = 14
         static let shelfTileHeight: CGFloat = 92
+        /// The pin / copy path / more strip over a hovered or focused tile.
+        static let shelfQuickActionHeight: CGFloat = 26
         static let shelfRemoveButton: CGFloat = 22
         /// How far the × button sticks out past the tile's top-right corner.
         static let shelfRemoveOffset: CGFloat = 6
@@ -299,9 +336,9 @@ enum Theme {
         static let pomodoroRingEarStroke: CGFloat = 3
         static let pomodoroRingPeek: CGFloat = 36
         static let pomodoroRingPeekStroke: CGFloat = 4
-        static let pomodoroRingHome: CGFloat = 96
+        static let pomodoroRingHome: CGFloat = 128
         static let pomodoroRingHomeStroke: CGFloat = 6
-        static let pomodoroRingPage: CGFloat = 118
+        static let pomodoroRingPage: CGFloat = 168
         static let pomodoroRingPageStroke: CGFloat = 7
         /// Space between the phase chips and the Tools-page ring.
         static let pomodoroRingPageGap: CGFloat = 12
@@ -319,6 +356,16 @@ enum Theme {
         static let pomodoroListRingStroke: CGFloat = 3
         static let pomodoroListRowPaddingV: CGFloat = 6
         static let pomodoroListGap: CGFloat = 6
+        /// The other timers' small rings: stacked beside the Home ring, in a row under the Tools one.
+        static let pomodoroSatelliteHome: CGFloat = 38
+        static let pomodoroSatelliteHomeStroke: CGFloat = 3
+        static let pomodoroSatelliteTools: CGFloat = 50
+        static let pomodoroSatelliteToolsStroke: CGFloat = 4
+        static let pomodoroPresetsWidth: CGFloat = 52
+        static let pomodoroDeleteButton: CGFloat = 15
+        /// Play/pause and reset inside the big rings.
+        static let pomodoroInnerButtonHome: CGFloat = 24
+        static let pomodoroInnerButtonTools: CGFloat = 32
 
         static let todoCheckbox: CGFloat = 16
         static let todoCheckboxBorder: CGFloat = 1.5
@@ -347,6 +394,9 @@ enum Theme {
         static let agentsIdleRingWidth: CGFloat = 1.5
         static let agentsActivityTimeWidth: CGFloat = 38
         static let agentsToolIconWidth: CGFloat = 14
+        static let agentsToolNameWidth: CGFloat = 40
+        static let agentsTookWidth: CGFloat = 30
+        static let agentsContextRing: CGFloat = 44
         /// Lines up a finished task's message with its name (past the status dot).
         static let agentsAwayIndent: CGFloat = 16
         static let agentsActivityGap: CGFloat = 7
@@ -428,6 +478,24 @@ enum Theme {
         /// Each waveform bar's half-cycle; bars spread across this range so they drift apart.
         static let waveformBarMin: TimeInterval = 380.0 / 1000
         static let waveformBarMax: TimeInterval = 760.0 / 1000
+    }
+}
+
+/// The accent colors Settings › Appearance offers (`accentOptions` in tokens.json).
+enum AccentChoice: String, CaseIterable, Codable, Sendable {
+    case amber, blue, green, violet, pink, graphite
+
+    var label: String { rawValue.capitalized }
+
+    var hex: UInt32 {
+        switch self {
+        case .amber: 0xF5A623
+        case .blue: 0x5AA9FF
+        case .green: 0x34C759
+        case .violet: 0xBF8CFF
+        case .pink: 0xFF6FAE
+        case .graphite: 0xD7D7DC
+        }
     }
 }
 
