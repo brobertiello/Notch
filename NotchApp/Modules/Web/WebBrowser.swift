@@ -129,6 +129,8 @@ final class WebTab: Identifiable {
     private(set) var progress = 0.0
     /// The page asked for fullscreen; the Web page hides its toolbar so the page fills the notch.
     var isPageFullscreen = false
+    /// The tab's media element, as WebMediaScript last reported it (nil: none).
+    private(set) var media: WebMediaState?
 
     /// Restored tabs load when first shown, so a relaunch doesn't load every tab at once.
     @ObservationIgnored private(set) var pendingURL: URL?
@@ -140,6 +142,12 @@ final class WebTab: Identifiable {
     /// Content rule lists on `contentController` (identifiers + blocker generation).
     @ObservationIgnored var appliedRules: [String]?
     @ObservationIgnored var onStateChange: (() -> Void)?
+    /// The frame `media` came from (commands go back to it) and when it last started playing.
+    @ObservationIgnored private(set) var mediaFrame: WKFrameInfo?
+    @ObservationIgnored private(set) var mediaStartedAt: Date?
+    /// Now Playing art from the page itself (og:image, touch icon or a snapshot), per page URL.
+    @ObservationIgnored var pageArtwork: NSImage?
+    @ObservationIgnored var pageArtworkKey: String?
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
 
     private static let trustAfterCommit: Duration = .seconds(5)
@@ -180,8 +188,15 @@ final class WebTab: Identifiable {
 
     func endTrust() { isTrusted = false }
 
+    func setMedia(_ state: WebMediaState?, frame: WKFrameInfo?) {
+        if state?.isPlaying == true, media?.isPlaying != true { mediaStartedAt = Date() }
+        media = state
+        mediaFrame = state == nil ? nil : frame
+    }
+
     func didCommit() {
         isPageFullscreen = false
+        setMedia(nil, frame: nil)
         guard isTrusted else { return }
         let generation = trustGeneration
         Task { [weak self] in
@@ -275,6 +290,12 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     }
 
     let contentBlocker: ContentBlocker
+    /// Shared with the Media module: what's playing here and the controls MediaRemote lacks.
+    let playback: InAppPlayback
+    /// Downloads to the Shelf (asked about first; installers refused).
+    let downloads = WebDownloads()
+    /// Blocked pop-ups and redirects this session, newest first (the shield menu's log).
+    private(set) var blockedLog: [WebNotice] = []
 
     static let defaultBookmarks = [
         Bookmark(label: "Apple Docs", url: "https://developer.apple.com/documentation/appkit/nspanel"),
@@ -284,12 +305,21 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     ]
 
     @ObservationIgnored private var parkingWindow: NSWindow?
+    /// Where the page last sat on screen. The parking window takes that frame, so a parked page
+    /// keeps its layout and a video leaving Picture in Picture flies back up under the notch.
+    @ObservationIgnored private var viewportFrame: NSRect?
     /// The page's container currently showing the selected tab (nil = everything parked).
     @ObservationIgnored private weak var host: NSView?
     @ObservationIgnored private var persistentStore: WKWebsiteDataStore?
     @ObservationIgnored private var privateStore: WKWebsiteDataStore?
     @ObservationIgnored private var noticeTask: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored let nowPlaying = WebNowPlaying()
+    @ObservationIgnored let artworkLoader = WebArtworkLoader()
+    /// The tab published to Now Playing.
+    @ObservationIgnored var nowPlayingTabID: UUID?
+    /// Set while a video returns from Picture in Picture into the notch.
+    @ObservationIgnored var pictureInPictureReturn: PictureInPictureReturn?
 
     private enum Keys {
         static let engine = "webSearchEngine"
@@ -302,13 +332,16 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         static let showsTabBar = "webShowsTabBar"
     }
 
+    private static let blockedLogLimit = 30
+
     /// Fixed so cookies and logins survive relaunches.
     private static let dataStoreID = UUID(uuidString: "6E6F7463-6857-6562-0000-000000000001")!
     private static let recentlyClosedLimit = 10
     private static let allowedSchemes: Set<String> = ["http", "https", "about", "blob", "data", "file"]
 
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, playback: InAppPlayback = InAppPlayback()) {
         self.defaults = defaults
+        self.playback = playback
         searchEngine = defaults.string(forKey: Keys.engine).flatMap(SearchEngine.init(rawValue:)) ?? .duckDuckGo
         bookmarks = defaults.data(forKey: Keys.bookmarks).flatMap { try? JSONDecoder().decode([Bookmark].self, from: $0) }
             ?? Self.defaultBookmarks
@@ -319,6 +352,7 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
             .flatMap { try? JSONDecoder().decode([String: WebSiteSettings].self, from: $0) } ?? [:]
         contentBlocker = ContentBlocker(defaults: defaults)
         super.init()
+        playback.controls = self
     }
 
     // MARK: Selected tab
@@ -338,6 +372,7 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     func start() {
         guard tabs.isEmpty else { return }
         persistentStore = WKWebsiteDataStore(forIdentifier: Self.dataStoreID)
+        WebDownloads.cleanStaging()
         contentBlocker.onChange = { [weak self] in self?.applyRulesToAllTabs() }
         contentBlocker.start()
 
@@ -361,6 +396,13 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         privateStore = nil
         persistentStore = nil
         contentBlocker.stop()
+        downloads.stop()
+        blockedLog = []
+        nowPlayingTabID = nil
+        pictureInPictureReturn = nil
+        nowPlaying.clear()
+        artworkLoader.clear()
+        playback.update(nil)
         parkingWindow?.orderOut(nil)
         parkingWindow = nil
     }
@@ -398,6 +440,7 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         }
         tab.tearDown()
         if notice?.tabID == id { dismissNotice() }
+        if tab.media != nil { syncNowPlaying() }
         if !hasPrivateTabs { privateStore = nil }
         if tabs.isEmpty {
             newTab()
@@ -443,7 +486,10 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         webView.setValue(false, forKey: "drawsBackground") // no white flash behind the dark panel
         let tab = WebTab(webView: webView, contentController: configuration.userContentController,
                          isPrivate: isPrivate, pendingURL: pendingURL)
-        tab.onStateChange = { [weak self] in self?.saveTabs() }
+        tab.onStateChange = { [weak self, weak tab] in
+            self?.saveTabs()
+            if tab?.media != nil { self?.syncNowPlaying() }
+        }
         applyRules(to: tab, for: pendingURL)
         if let window = parkingWindow { park(webView, in: window) }
         return tab
@@ -462,6 +508,11 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         // Element full screen would move the web view into WebKit's own window, out of the
         // panel and out of reach of parking. WebFullscreen fills the notch instead.
         configuration.preferences.isElementFullscreenEnabled = false
+        // Picture in Picture is off by default for apps on macOS; WebKit's SPI turns it on (KVC
+        // finds `_setAllowsPictureInPictureMediaPlayback:`).
+        if configuration.preferences.responds(to: NSSelectorFromString("_setAllowsPictureInPictureMediaPlayback:")) {
+            configuration.preferences.setValue(true, forKey: "allowsPictureInPictureMediaPlayback")
+        }
         configuration.preferences.isFraudulentWebsiteWarningEnabled = true
         // Windows opened without a click are dropped by WebKit; clicked ones reach the pop-up policy.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
@@ -469,6 +520,9 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         let controller = WKUserContentController()
         controller.addUserScript(WKUserScript(source: WebFullscreen.script, injectionTime: .atDocumentStart, forMainFrameOnly: false))
         controller.add(WeakScriptMessageHandler(self), name: WebFullscreen.messageName)
+        controller.addUserScript(WKUserScript(source: WebMediaScript.script, injectionTime: .atDocumentStart,
+                                              forMainFrameOnly: false, in: .defaultClient))
+        controller.add(WeakScriptMessageHandler(self), contentWorld: .defaultClient, name: WebMediaScript.messageName)
         configuration.userContentController = controller
         return configuration
     }
@@ -499,11 +553,18 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         container.addSubview(webView)
     }
 
-    /// Moves every tab into the hidden off-screen window so they keep running (and playing).
+    /// The visible page's container moved or resized.
+    func hostLayoutChanged(_ container: NSView) {
+        guard container === host, let window = container.window else { return }
+        viewportFrame = window.convertToScreen(container.convert(container.bounds, to: nil))
+    }
+
+    /// Moves every tab into the hidden parking window so they keep running (and playing).
     func park() {
         host = nil
         let window = parkingWindow ?? makeParkingWindow()
         parkingWindow = window
+        if let viewportFrame, window.frame != viewportFrame { window.setFrame(viewportFrame, display: false) }
         for tab in tabs { park(tab.webView, in: window) }
     }
 
@@ -516,6 +577,7 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         guard webView.superview !== window.contentView else { return }
         webView.removeFromSuperview()
         webView.frame = window.contentView?.bounds ?? webView.frame
+        webView.autoresizingMask = [.width, .height]
         window.contentView?.addSubview(webView)
     }
 
@@ -590,7 +652,11 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         guard new != old else { return }
         siteSettings[site] = new.isDefault ? nil : new
         applyRulesToAllTabs()
-        if new.blocksContent != old.blocksContent || new.allowsJavaScript != old.allowsJavaScript || new.lockdown != old.lockdown {
+        if new.zoom != old.zoom {
+            for tab in tabs where tab.site == site { tab.webView.pageZoom = new.zoom }
+        }
+        if new.blocksContent != old.blocksContent || new.allowsJavaScript != old.allowsJavaScript || new.lockdown != old.lockdown
+            || new.mobile != old.mobile {
             for tab in tabs where tab.site == site && tab.webView.url != nil {
                 tab.grantTrust()
                 tab.webView.reload()
@@ -600,6 +666,30 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
 
     func resetSettings(for site: String) {
         updateSettings(for: site) { $0 = WebSiteSettings() }
+    }
+
+    // MARK: Zoom, mobile site, find
+
+    /// ⌘+ / ⌘− / ⌘0 for the current site (remembered per site).
+    func zoom(by direction: Int) {
+        guard let site = currentSite else { return }
+        updateSettings(for: site) { $0.zoom = direction == 0 ? 1 : WebZoom.step($0.zoom, by: direction) }
+    }
+
+    var currentZoom: Double { settings(for: currentSite).zoom }
+
+    /// Highlights the next (or previous) match on the page. False when there's none.
+    func find(_ text: String, backwards: Bool = false) async -> Bool {
+        guard let webView, !text.isEmpty else { return false }
+        let configuration = WKFindConfiguration()
+        configuration.backwards = backwards
+        configuration.caseSensitive = false
+        configuration.wraps = true
+        return (try? await webView.find(text, configuration: configuration).matchFound) ?? false
+    }
+
+    func endFind() {
+        webView?.evaluateJavaScript("window.getSelection().removeAllRanges()", in: nil, in: .defaultClient)
     }
 
     // MARK: Content blocking
@@ -627,6 +717,10 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     // MARK: Notices
 
     private func post(_ kind: WebNotice.Kind, tab: WebTab, url: URL?, site: String) {
+        if !tab.isPrivate {
+            blockedLog.insert(WebNotice(kind: kind, tabID: tab.id, url: url, site: site), at: 0)
+            blockedLog = Array(blockedLog.prefix(Self.blockedLogLimit))
+        }
         if var current = notice, current.kind == kind, current.tabID == tab.id, current.site == site {
             current.count += 1
             current.url = url ?? current.url
@@ -657,6 +751,15 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         case .redirect: tab.load(url)
         }
     }
+
+    /// Opens a logged pop-up or redirect in a new tab.
+    func follow(_ entry: WebNotice) {
+        guard let url = entry.url else { return }
+        let isPrivate = tabs.first { $0.id == entry.tabID }?.isPrivate ?? false
+        newTab(url: url, isPrivate: isPrivate)
+    }
+
+    func clearBlockedLog() { blockedLog = [] }
 
     /// "Always allow" for the notice's site, then follows it.
     func allowNoticeSite() {
@@ -727,8 +830,8 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
     }
 
     private func decide(_ action: WKNavigationAction, in webView: WKWebView, preferences: WKWebpagePreferences) -> WKNavigationActionPolicy {
-        // Nothing is ever downloaded.
-        if action.shouldPerformDownload { return .cancel }
+        // Downloads go to the Shelf, after a yes (WebDownloads).
+        if action.shouldPerformDownload { return .download }
         guard let tab = tab(for: webView), action.targetFrame?.isMainFrame == true else { return .allow }
         let url = action.request.url
         // Web pages only: no app-launching schemes.
@@ -756,6 +859,20 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         }
 
         let site = settings(for: WebSite.key(for: url))
+        // "Mobile Site" needs its user agent on the request itself: swap it, then load again.
+        let agent = site.mobile && WebSite.isWeb(url) ? WebUserAgent.mobile : nil
+        // WebKit reports "no custom agent" as "".
+        if (webView.customUserAgent.flatMap { $0.isEmpty ? nil : $0 }) != agent {
+            webView.customUserAgent = agent
+            if action.request.httpMethod == nil || action.request.httpMethod == "GET" {
+                let request = action.request
+                DispatchQueue.main.async { [weak tab] in
+                    tab?.grantTrust()
+                    tab?.webView.load(request)
+                }
+                return .cancel
+            }
+        }
         applyRules(to: tab, for: url)
         preferences.allowsContentJavaScript = site.allowsJavaScript
         if site.lockdown { preferences.isLockdownModeEnabled = true }
@@ -765,17 +882,34 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         return .allow
     }
 
-    /// Responses WebKit can't display would be downloads; there are none.
+    /// Pages WebKit can't display become downloads (asked about first); an embedded frame's
+    /// never do — that's how ads push drive-by downloads.
     nonisolated func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse,
                              decisionHandler: @escaping @MainActor @Sendable (WKNavigationResponsePolicy) -> Void) {
         MainActor.assumeIsolated {
-            decisionHandler(navigationResponse.canShowMIMEType ? .allow : .cancel)
+            if navigationResponse.canShowMIMEType { return decisionHandler(.allow) }
+            decisionHandler(navigationResponse.isForMainFrame ? .download : .cancel)
         }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+        MainActor.assumeIsolated { downloads.track(download, page: webView.url) }
+    }
+
+    nonisolated func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
+        MainActor.assumeIsolated { downloads.track(download, page: webView.url) }
     }
 
     /// A new page starts out of fullscreen (the old page's script state is gone).
     nonisolated func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        MainActor.assumeIsolated { tab(for: webView)?.didCommit() }
+        MainActor.assumeIsolated {
+            guard let tab = tab(for: webView) else { return }
+            let hadMedia = tab.media != nil
+            tab.didCommit()
+            let zoom = settings(for: tab.site).zoom
+            if webView.pageZoom != zoom { webView.pageZoom = zoom }
+            if hadMedia { syncNowPlaying() }
+        }
     }
 
     nonisolated func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -800,11 +934,14 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
 
     // MARK: WKScriptMessageHandler
 
-    /// From WebFullscreen's script in a tab's top frame.
+    /// WebFullscreen's script in a tab's top frame, or WebMediaScript in any frame.
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let on = message.body as? Bool,
-              let webView = message.webView, let tab = tab(for: webView) else { return }
-        tab.isPageFullscreen = on
+        guard let webView = message.webView, let tab = tab(for: webView) else { return }
+        if message.name == WebMediaScript.messageName {
+            mediaChanged(in: tab, message: message)
+        } else if message.frameInfo.isMainFrame, let on = message.body as? Bool {
+            tab.isPageFullscreen = on
+        }
     }
 
     // MARK: WKUIDelegate
@@ -855,9 +992,14 @@ struct WebViewHost: NSViewRepresentable {
     /// few run-loop turns after creation, e.g. when switching back to the Web tab).
     final class HostView: NSView {
         var onWindow: (() -> Void)?
+        var onLayout: (() -> Void)?
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if window != nil { onWindow?() }
+        }
+        override func layout() {
+            super.layout()
+            onLayout?()
         }
     }
 
@@ -869,6 +1011,9 @@ struct WebViewHost: NSViewRepresentable {
         container.layer?.masksToBounds = true
         container.onWindow = { [weak container, browser] in
             if let container { browser.attach(to: container) }
+        }
+        container.onLayout = { [weak container, browser] in
+            if let container { browser.hostLayoutChanged(container) }
         }
         return container
     }

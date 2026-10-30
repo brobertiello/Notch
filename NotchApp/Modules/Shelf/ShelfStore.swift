@@ -17,6 +17,8 @@ final class ShelfStore {
     private(set) var thumbnails: [UUID: NSImage] = [:]
     /// Short status line for the page ("AirDrop isn't available", "Couldn't add 1 file").
     private(set) var message: String?
+    /// Items being converted, resized, compressed or zipped (their tiles show it).
+    private(set) var busy: Set<UUID> = []
     /// Items expire this long after being added (SPEC: 1 day by default; Settings › Shelf).
     var lifetime: TimeInterval {
         didSet { if isStarted { sweepExpired() } }
@@ -142,12 +144,13 @@ final class ShelfStore {
         scheduleExpiry()
     }
 
+    /// Removes everything except pinned items.
     func clear() {
         // Before start() the index isn't loaded; saving now would overwrite it with nothing.
         guard isStarted else { return }
         epoch.advance()
-        let ids = items.map(\.id)
-        items = []
+        let ids = items.filter { !$0.isPinned }.map(\.id)
+        items.removeAll { !$0.isPinned }
         deleteStorage(for: ids)
         save()
         scheduleExpiry()
@@ -170,6 +173,80 @@ final class ShelfStore {
     /// Location of the shelf's copy of the item (for drag-out, AirDrop, Quick Look).
     func fileURL(for item: ShelfItem) -> URL {
         Self.fileURL(for: item, in: directory)
+    }
+
+    // MARK: Item actions
+
+    func togglePin(_ id: UUID) {
+        guard isStarted, let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].isPinned.toggle()
+        save()
+        scheduleExpiry()
+    }
+
+    func copyPath(_ item: ShelfItem) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(fileURL(for: item).path, forType: .string)
+        flash("Copied the path of \(item.fileName)")
+    }
+
+    func convert(_ item: ShelfItem, to format: ShelfImageFormat) {
+        let source = fileURL(for: item)
+        run("Converting \(item.fileName) to \(format.label)…", items: [item]) {
+            try ShelfConversions.convertImage(source, to: format)
+        }
+    }
+
+    func resize(_ item: ShelfItem, _ resize: ShelfResize) {
+        let source = fileURL(for: item)
+        let format = ShelfImageFormat(fileName: item.fileName) ?? .png
+        run("Resizing \(item.fileName)…", items: [item]) {
+            try ShelfConversions.convertImage(source, to: format, resize: resize)
+        }
+    }
+
+    func compressVideo(_ item: ShelfItem, _ preset: ShelfVideoPreset) {
+        let source = fileURL(for: item)
+        run("Compressing \(item.fileName)…", items: [item]) {
+            try await ShelfConversions.compressVideo(source, preset: preset)
+        }
+    }
+
+    /// One item zips under its own name; several into "Shelf.zip".
+    func zip(_ selection: [ShelfItem]) {
+        guard !selection.isEmpty else { return }
+        let sources = selection.map(fileURL(for:))
+        let name = selection.count == 1 ? selection[0].fileName : "Shelf"
+        run("Zipping \(selection.count == 1 ? selection[0].fileName : "\(selection.count) items")…", items: selection) {
+            try ShelfConversions.zip(sources, name: name)
+        }
+    }
+
+    /// Runs one action off the main actor and puts its result on the Shelf.
+    private func run(_ status: String, items selection: [ShelfItem], work: @escaping @Sendable () async throws -> URL) {
+        guard isStarted else { return }
+        let ids = selection.map(\.id)
+        busy.formUnion(ids)
+        message = status
+        messageTask?.cancel()
+        Task { [weak self] in
+            let result: Result<URL, Error>
+            do {
+                result = .success(try await Task.detached(priority: .userInitiated) { try await work() }.value)
+            } catch {
+                result = .failure(error)
+            }
+            guard let self else { return }
+            busy.subtract(ids)
+            switch result {
+            case .success(let url):
+                add([url], moving: true)
+                flash("Added \(url.lastPathComponent)")
+            case .failure(let error):
+                flash("Couldn't do that: \(error.localizedDescription)")
+            }
+        }
     }
 
     // MARK: AirDrop
@@ -285,7 +362,7 @@ final class ShelfStore {
     /// One wake-up at the next expiry instead of a periodic sweep.
     private func scheduleExpiry() {
         expiryTask?.cancel()
-        guard isStarted, let next = items.map({ $0.expiresAt(after: lifetime) }).min() else { return }
+        guard isStarted, let next = items.filter({ !$0.isPinned }).map({ $0.expiresAt(after: lifetime) }).min() else { return }
         let delay = max(0, next.timeIntervalSince(now()))
         expiryTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))

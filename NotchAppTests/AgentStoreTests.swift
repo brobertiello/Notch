@@ -197,11 +197,11 @@ struct AgentReduceTests {
     }
 
     @Test func recentIsCappedNewestFirst() throws {
-        let events = (0..<30).map { bash("cmd \($0)", time: TimeInterval($0)) }
+        let events = (0..<50).map { bash("cmd \($0)", time: TimeInterval($0)) }
         let s = try #require(run(events))
         #expect(s.recent.count == AgentStore.maxRecent)
-        #expect(AgentStore.maxRecent == 20)
-        #expect(s.recent.first?.text == "Running cmd 29")
+        #expect(AgentStore.maxRecent == 40)
+        #expect(s.recent.first?.text == "Running cmd 49")
         #expect(s.recent.last?.text == "Running cmd 10")
         #expect(s.recent.map(\.time) == s.recent.map(\.time).sorted(by: >))
     }

@@ -17,6 +17,10 @@ final class AgentStore {
 
     /// Hook installation state for the Agents page / Settings.
     var hooksInstalled = false
+    /// Turns that ended while the Agents page wasn't showing, newest first.
+    private(set) var finishedWhileAway: [FinishedTask] = []
+    /// The Agents page is on screen (turns that end then aren't "while you were away").
+    @ObservationIgnored private(set) var isViewing = false
 
     var needsAttention: Bool { !pending.isEmpty }
 
@@ -27,7 +31,8 @@ final class AgentStore {
     /// back to Claude's own prompt (the bridge waits a little longer, Claude's hook timeout longer
     /// still). Tunable after testing how Claude behaves while a hook holds the request.
     nonisolated static let permissionHold: TimeInterval = 60
-    static let maxRecent = 20
+    static let maxRecent = 40
+    static let maxFinished = 8
 
     @ObservationIgnored private var responders: [UUID: HookResponder] = [:]
     @ObservationIgnored private var holdTasks: [UUID: Task<Void, Never>] = [:]
@@ -124,6 +129,9 @@ final class AgentStore {
             // answer in the terminal closes the bridge's connection, which drops it anyway.)
             dropPending(forSession: event.sessionID)
             if event.name == .stop { onDone?(updated, Self.doneSummary(previous ?? updated)) }
+            if event.name != .userPromptSubmit, !isViewing {
+                noteFinished(updated, previous: previous ?? updated, event: event)
+            }
         default:
             break
         }
@@ -149,6 +157,7 @@ final class AgentStore {
             s.status = .working
             s.statusText = "Thinking…"
             s.filesTouched = []
+            s.turnStartedAt = event.receivedAt
             activity = "Prompt submitted"
         case .preToolUse:
             let tool = event.toolName ?? "Tool"
@@ -156,7 +165,8 @@ final class AgentStore {
             s.status = .working
             s.statusText = tool == "Bash" ? "Running \(summary)" : "\(tool) · \(summary)"
             if ["Edit", "MultiEdit", "Write", "NotebookEdit"].contains(tool), let file = event.toolSummary { s.filesTouched.insert(file) }
-            activity = s.statusText
+            s.recent.insert(AgentActivity(id: UUID(), time: event.receivedAt, text: s.statusText, tool: tool, detail: summary), at: 0)
+            if s.recent.count > maxRecent { s.recent.removeLast(s.recent.count - maxRecent) }
         case .permissionRequest where event.toolName == "AskUserQuestion":
             s.status = .needsYou
             s.statusText = "Asking you a question"
@@ -202,6 +212,37 @@ final class AgentStore {
     static func doneSummary(_ session: AgentSession) -> String {
         let count = session.filesTouched.count
         return count == 0 ? "Done" : "Done · \(count) \(count == 1 ? "file" : "files")"
+    }
+
+    // MARK: While you were away
+
+    func pageAppeared() { isViewing = true }
+
+    /// Leaving the Agents page counts as having seen the summary.
+    func pageDisappeared() {
+        isViewing = false
+        finishedWhileAway = []
+    }
+
+    func dismissFinished() { finishedWhileAway = [] }
+
+    private func noteFinished(_ session: AgentSession, previous: AgentSession, event: HookEvent) {
+        let failed = event.name == .stopFailure
+        let task = FinishedTask(
+            id: UUID(), sessionID: session.id, sessionName: session.name,
+            summary: failed ? session.statusText : Self.doneSummary(previous), failed: failed, finishedAt: event.receivedAt,
+            duration: session.turnStartedAt.map { event.receivedAt.timeIntervalSince($0) }, message: nil)
+        finishedWhileAway.removeAll { $0.sessionID == session.id }
+        finishedWhileAway.insert(task, at: 0)
+        if finishedWhileAway.count > Self.maxFinished { finishedWhileAway.removeLast(finishedWhileAway.count - Self.maxFinished) }
+        // Claude's final words, read from the transcript off the main thread (read-only).
+        guard let path = event.transcriptPath else { return }
+        Task { [weak self] in
+            let tail = await Task.detached(priority: .utility) { Self.readTail(of: path) }.value
+            guard let self, let tail, let text = HookDecoding.lastAssistantText(transcriptTail: tail),
+                  let index = finishedWhileAway.firstIndex(where: { $0.id == task.id }) else { return }
+            finishedWhileAway[index].message = text
+        }
     }
 
     // MARK: Decisions

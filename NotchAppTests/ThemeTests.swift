@@ -204,6 +204,7 @@ struct ThemeTests {
         "size.switch.height": Theme.Size.switchHeight,
         "size.switch.knob": Theme.Size.switchKnob,
         "size.minTouchTarget": Theme.Size.minTouchTarget,
+        "size.swipeThreshold": Theme.Size.swipeThreshold,
         "size.media.artEar": Theme.Size.mediaArtEar,
         "size.media.artPeek": Theme.Size.mediaArtPeek,
         "size.media.artHome": Theme.Size.mediaArtHome,
@@ -281,6 +282,8 @@ struct ThemeTests {
         "size.agents.buttonsGap": Theme.Size.agentsButtonsGap,
         "size.agents.idleRingWidth": Theme.Size.agentsIdleRingWidth,
         "size.agents.activityTimeWidth": Theme.Size.agentsActivityTimeWidth,
+        "size.agents.toolIconWidth": Theme.Size.agentsToolIconWidth,
+        "size.agents.awayIndent": Theme.Size.agentsAwayIndent,
         "size.agents.activityGap": Theme.Size.agentsActivityGap,
         "size.agents.detailsGap": Theme.Size.agentsDetailsGap,
         "size.agents.gaugesWidth": Theme.Size.agentsGaugesWidth,
@@ -305,6 +308,8 @@ struct ThemeTests {
         "size.web.noticePaddingV": Theme.Size.webNoticePaddingV,
         "size.web.noticePaddingH": Theme.Size.webNoticePaddingH,
         "size.web.noticeInset": Theme.Size.webNoticeInset,
+        "size.web.findFieldWidth": Theme.Size.webFindFieldWidth,
+        "size.web.downloadProgressWidth": Theme.Size.webDownloadProgressWidth,
         "size.web.startTileWidth": Theme.Size.webStartTileWidth,
         "size.web.startMaxWidth": Theme.Size.webStartMaxWidth,
         "size.mirror.gap": Theme.Size.mirrorGap,
@@ -350,6 +355,9 @@ struct ThemeTests {
         let agentPulse = try ms("agentPulseMs")
         let copiedFlash = try ms("copiedFlashMs")
         let webNoticeDisplay = try ms("webNoticeDisplayMs")
+        let pictureInPictureReturn = try ms("pictureInPictureReturnMs")
+        let pictureInPictureSettle = try ms("pictureInPictureSettleMs")
+        let confirmWindow = try ms("confirmWindowMs")
         let peekDelay = try ms("peekDelayMs")
         let waveform = try #require(motion["waveformBarMs"] as? [String: Any])
         let waveformMin = try #require(waveform["min"] as? Double) / 1000
@@ -367,6 +375,9 @@ struct ThemeTests {
         #expect(close(Theme.Motion.agentPulse, agentPulse))
         #expect(close(Theme.Motion.copiedFlash, copiedFlash))
         #expect(close(Theme.Motion.webNoticeDisplay, webNoticeDisplay))
+        #expect(close(Theme.Motion.pictureInPictureReturn, pictureInPictureReturn))
+        #expect(close(Theme.Motion.pictureInPictureSettle, pictureInPictureSettle))
+        #expect(close(Theme.Motion.confirmWindow, confirmWindow))
         #expect(close(Theme.Motion.waveformBarMin, waveformMin))
         #expect(close(Theme.Motion.waveformBarMax, waveformMax))
 

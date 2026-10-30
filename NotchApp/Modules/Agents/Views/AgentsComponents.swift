@@ -186,6 +186,29 @@ enum AgentText {
     private static let fileTools: Set<String> = ["Edit", "MultiEdit", "Write", "Read", "NotebookEdit"]
 
     /// "4m", "1h", "2d" ("now" under a minute).
+    /// SF Symbol for a tool in the activity tail.
+    static func toolSymbol(_ tool: String) -> String {
+        switch tool {
+        case "Bash": "terminal"
+        case "Edit", "MultiEdit", "Write", "NotebookEdit": "pencil"
+        case "Read": "doc.text"
+        case "Grep", "Glob": "magnifyingglass"
+        case "WebFetch", "WebSearch": "globe"
+        case "Task", "Agent": "person.2"
+        case "TodoWrite": "checklist"
+        default: tool.hasPrefix("mcp__") ? "puzzlepiece.extension" : "wrench.and.screwdriver"
+        }
+    }
+
+    /// "4m · 2:31 PM": how long the turn took, and when it ended.
+    static func finishedDetail(_ task: FinishedTask) -> String {
+        let time = task.finishedAt.formatted(date: .omitted, time: .shortened)
+        guard let duration = task.duration, duration >= 1 else { return time }
+        let length = duration < 60 ? "\(Int(duration))s" : duration < 3600 ? "\(Int(duration / 60))m"
+            : "\(Int(duration / 3600))h \(Int(duration.truncatingRemainder(dividingBy: 3600) / 60))m"
+        return "\(length) · \(time)"
+    }
+
     static func age(since date: Date, now: Date) -> String {
         let seconds = max(0, now.timeIntervalSince(date))
         switch seconds {

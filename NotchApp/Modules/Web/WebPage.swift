@@ -12,6 +12,8 @@ struct WebPage: View {
     /// What the user has typed into the address field. `nil` = not editing, so the field mirrors
     /// the live URL; once set it is kept (even if the page navigates) until submitted.
     @State private var draft: String?
+    /// The Find bar's text; nil while it's hidden.
+    @State private var findText: String?
 
     var body: some View {
         VStack(spacing: Theme.Spacing.sm) {
@@ -27,7 +29,26 @@ struct WebPage: View {
         // The panel gives every page `Theme.Size.pageHeight`.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .foregroundStyle(Theme.Colors.textPrimary)
-        .onChange(of: browser.selectedTabID) { draft = nil }
+        .onChange(of: browser.selectedTabID) {
+            draft = nil
+            findText = nil
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NotchCommands.page)) { note in
+            guard let command = note.object as? PageCommand else { return }
+            perform(command)
+        }
+    }
+
+    private func perform(_ command: PageCommand) {
+        switch command {
+        case .find: findText = findText ?? ""
+        case .findNext, .findPrevious:
+            guard let text = findText, !text.isEmpty else { findText = findText ?? ""; return }
+            Task { _ = await browser.find(text, backwards: command == .findPrevious) }
+        case .zoomIn: browser.zoom(by: 1)
+        case .zoomOut: browser.zoom(by: -1)
+        case .actualSize: browser.zoom(by: 0)
+        }
     }
 
     // MARK: Viewport
@@ -43,20 +64,35 @@ struct WebPage: View {
                 WebStartView(browser: browser, isPrivate: tab.isPrivate)
             }
 
-            if let notice = browser.notice, notice.tabID == browser.selectedTabID {
-                WebNoticeToast(notice: notice, browser: browser)
-                    .padding(Theme.Size.webNoticeInset)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            VStack(spacing: Theme.Spacing.sm) {
+                if let download = browser.downloads.current {
+                    WebDownloadToast(item: download, downloads: browser.downloads)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                if let notice = browser.notice, notice.tabID == browser.selectedTabID {
+                    WebNoticeToast(notice: notice, browser: browser)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
+            .padding(Theme.Size.webNoticeInset)
         }
         .overlay(alignment: .top) {
             if let tab = browser.selectedTab, tab.isLoading {
                 WebProgressBar(progress: tab.progress)
             }
         }
+        .overlay(alignment: .topTrailing) {
+            if findText != nil {
+                WebFindBar(browser: browser, text: $findText)
+                    .padding(Theme.Size.webNoticeInset)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
         .background(Theme.Colors.surface)
         .clipShape(shape)
         .animation(Theme.Motion.switchAnimation, value: browser.notice)
+        .animation(Theme.Motion.switchAnimation, value: browser.downloads.current)
+        .animation(Theme.Motion.switchAnimation, value: findText == nil)
     }
 
     // MARK: Toolbar
@@ -95,7 +131,17 @@ struct WebPage: View {
                 .disabled(trimmedAddress.isEmpty)
                 .accessibilityLabel("Go")
 
+            if let tab = browser.selectedTab, let media = tab.media, media.hasVideo {
+                Button { browser.togglePictureInPicture(in: tab) } label: {
+                    Image(systemName: media.isPictureInPicture ? "pip.exit" : "pip.enter")
+                }
+                .buttonStyle(WebIconButtonStyle())
+                .help(media.isPictureInPicture ? "Back from Picture in Picture" : "Picture in Picture")
+                .accessibilityLabel(media.isPictureInPicture ? "Back from Picture in Picture" : "Picture in Picture")
+            }
+
             WebBookmarksMenu(browser: browser, navigate: navigate)
+            WebPageMenu(browser: browser, find: { perform(.find) })
             WebProtectionsMenu(browser: browser)
             WebTabsMenu(browser: browser)
         }
@@ -121,6 +167,14 @@ struct WebPage: View {
                 .lineLimit(1)
                 .onSubmit(submit)
                 .accessibilityLabel("Address")
+            if browser.currentZoom != 1 {
+                Button(WebZoom.label(browser.currentZoom)) { browser.zoom(by: 0) }
+                    .buttonStyle(.plain)
+                    .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                    .help("Page zoom — click for actual size")
+                    .accessibilityLabel("Zoom \(WebZoom.label(browser.currentZoom)), reset")
+            }
         }
         .padding(.horizontal, Theme.Spacing.lg)
         .frame(height: Theme.Size.iconButton)
@@ -215,6 +269,160 @@ private struct WebBookmarksMenu: View {
     }
 }
 
+/// The page itself: find, zoom (remembered per site), the phone version of the site.
+private struct WebPageMenu: View {
+    let browser: WebBrowser
+    let find: () -> Void
+
+    var body: some View {
+        Menu {
+            Button("Find in Page…  ⌘F", action: find)
+                .disabled(browser.urlString.isEmpty)
+            Divider()
+            Section("Zoom · \(WebZoom.label(browser.currentZoom))") {
+                Button("Zoom In  ⌘+") { browser.zoom(by: 1) }
+                    .disabled(browser.currentZoom >= (WebZoom.levels.last ?? 1))
+                Button("Zoom Out  ⌘−") { browser.zoom(by: -1) }
+                    .disabled(browser.currentZoom <= (WebZoom.levels.first ?? 1))
+                Button("Actual Size  ⌘0") { browser.zoom(by: 0) }
+                    .disabled(browser.currentZoom == 1)
+            }
+            .disabled(browser.currentSite == nil)
+            if let site = browser.currentSite {
+                Divider()
+                Toggle("Mobile Site", isOn: Binding(get: { browser.settings(for: site).mobile },
+                                                    set: { on in browser.updateSettings(for: site) { $0.mobile = on } }))
+                    .help("Ask \(site) for its phone version")
+            }
+        } label: {
+            WebIconFace { Image(systemName: "doc.text.magnifyingglass") }
+        }
+        .webMenuStyle()
+        .help("Find, zoom and mobile site")
+        .accessibilityLabel("Page options")
+    }
+}
+
+/// Find in page: searches as you type; Return / ⌘G next, ⇧Return / ⇧⌘G previous.
+private struct WebFindBar: View {
+    let browser: WebBrowser
+    @Binding var text: String?
+    @State private var notFound = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            Image(systemName: "magnifyingglass")
+                .font(Theme.Fonts.caption)
+                .foregroundStyle(Theme.Colors.textTertiary)
+            TextField("Find", text: Binding(get: { text ?? "" }, set: { text = $0 }), prompt: Text("Find in page"))
+                .textFieldStyle(.plain)
+                .font(Theme.Fonts.small)
+                .frame(width: Theme.Size.webFindFieldWidth)
+                .focused($focused)
+                .onSubmit {
+                    // Return finds the next match and keeps typing in the bar.
+                    (NSApp.keyWindow as? NotchPanel)?.returnKeepsTextInput = true
+                    search(backwards: NSEvent.modifierFlags.contains(.shift))
+                }
+                .accessibilityLabel("Find in page")
+            if notFound {
+                Text("Not found")
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.statusNeedsYou)
+            }
+            Button { search(backwards: true) } label: { Image(systemName: "chevron.up") }
+                .buttonStyle(.plain)
+                .help("Previous match (⇧⌘G)")
+                .accessibilityLabel("Previous match")
+            Button { search(backwards: false) } label: { Image(systemName: "chevron.down") }
+                .buttonStyle(.plain)
+                .help("Next match (⌘G)")
+                .accessibilityLabel("Next match")
+            Button {
+                browser.endFind()
+                text = nil
+            } label: { Image(systemName: "xmark") }
+                .buttonStyle(.plain)
+                .help("Close")
+                .accessibilityLabel("Close find")
+        }
+        .font(Theme.Fonts.caption.weight(.semibold))
+        .foregroundStyle(Theme.Colors.textSecondary)
+        .padding(.vertical, Theme.Size.webNoticePaddingV)
+        .padding(.horizontal, Theme.Size.webNoticePaddingH)
+        .background(Capsule().fill(Theme.Colors.surfaceRaised))
+        .overlay(Capsule().strokeBorder(Theme.Colors.dashedBorder))
+        .onAppear {
+            // Typing goes straight to the bar.
+            (NSApp.windows.first { $0 is NotchPanel && $0.isVisible && $0.frame.height > 100 } as? NotchPanel)?.beginTextInput()
+            focused = true
+        }
+        .onChange(of: text) { search(backwards: false) }
+    }
+
+    private func search(backwards: Bool) {
+        guard let query = text, !query.isEmpty else {
+            notFound = false
+            return
+        }
+        Task {
+            let found = await browser.find(query, backwards: backwards)
+            if text == query { notFound = !found }
+        }
+    }
+}
+
+/// A download: the question (Save to Shelf / Cancel), its progress, then where it went.
+private struct WebDownloadToast: View {
+    let item: WebDownloadItem
+    let downloads: WebDownloads
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.md) {
+            Image(systemName: icon)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(item.status == .blocked ? Theme.Colors.statusNeedsYou : Theme.Colors.accent)
+            Text(item.message)
+                .font(Theme.Fonts.small)
+                .lineLimit(1)
+                .truncationMode(.middle)
+            switch item.status {
+            case .asking:
+                Button("Save to Shelf") { downloads.accept() }
+                    .buttonStyle(WebChipButtonStyle())
+                Button("Cancel") { downloads.decline() }
+                    .buttonStyle(WebChipButtonStyle())
+            case .downloading(let fraction):
+                ProgressLine(fraction: fraction, height: Theme.Size.webProgressHeight * 2, fill: Theme.Colors.statusWorking)
+                    .frame(width: Theme.Size.webDownloadProgressWidth)
+            default:
+                Button { downloads.dismiss() } label: { Image(systemName: "xmark") }
+                    .buttonStyle(.plain)
+                    .font(Theme.Fonts.caption.weight(.semibold))
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                    .help("Dismiss")
+                    .accessibilityLabel("Dismiss")
+            }
+        }
+        .padding(.vertical, Theme.Size.webNoticePaddingV)
+        .padding(.horizontal, Theme.Size.webNoticePaddingH)
+        .background(Capsule().fill(Theme.Colors.surfaceRaised))
+        .overlay(Capsule().strokeBorder(Theme.Colors.dashedBorder))
+        .accessibilityElement(children: .contain)
+    }
+
+    private var icon: String {
+        switch item.status {
+        case .asking: "arrow.down.circle"
+        case .downloading: "arrow.down.circle.dotted"
+        case .saved: "tray.and.arrow.down.fill"
+        case .blocked: "xmark.shield.fill"
+        case .failed: "exclamationmark.triangle.fill"
+        }
+    }
+}
+
 /// Protections and privacy: this site's exceptions, the browser-wide switches, filter lists and
 /// clearing website data.
 private struct WebProtectionsMenu: View {
@@ -263,6 +471,19 @@ private struct WebProtectionsMenu: View {
                 Toggle("Upgrade to HTTPS", isOn: $browser.protections.upgradesToHTTPS)
             }
 
+            Menu("Blocked This Session") {
+                if browser.blockedLog.isEmpty {
+                    Text("Nothing blocked yet")
+                } else {
+                    ForEach(browser.blockedLog) { entry in
+                        Button(WebBlockedLogLabel.text(entry)) { browser.follow(entry) }
+                            .disabled(entry.url == nil)
+                            .help(entry.url?.absoluteString ?? "A blank window")
+                    }
+                    Divider()
+                    Button("Clear List") { browser.clearBlockedLog() }
+                }
+            }
             Menu("Clear Browsing Data") {
                 ForEach(WebDataKind.allCases, id: \.self) { kind in
                     Button(kind.label) { Task { await browser.clearData(kind) } }
@@ -301,6 +522,16 @@ private struct WebProtectionsMenu: View {
                 set: { on in
                     if on { browser.protections.filterLists.insert(list) } else { browser.protections.filterLists.remove(list) }
                 })
+    }
+}
+
+/// "Pop-up · ads.example.com — from site.com, 2 min ago" for the blocked log.
+enum WebBlockedLogLabel {
+    static func text(_ entry: WebNotice, now: Date = Date()) -> String {
+        let kind = entry.kind == .popup ? "Pop-up" : "Redirect"
+        let target = entry.url?.host() ?? "blank window"
+        let from = entry.site.isEmpty ? "" : " — from \(entry.site)"
+        return "\(kind) · \(target)\(from), \(entry.blockedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))"
     }
 }
 
@@ -414,6 +645,17 @@ private struct WebTabPill: View {
                 Image(systemName: "eye.slash")
                     .font(Theme.Fonts.ui(Theme.FontSize.micro))
                     .foregroundStyle(Theme.Colors.webPrivateText)
+            }
+            if let media = tab.media, media.isPlaying {
+                // Playing: click to mute or unmute this tab.
+                Button { browser.toggleMute(in: tab) } label: {
+                    Image(systemName: media.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                }
+                .buttonStyle(.plain)
+                .font(Theme.Fonts.ui(Theme.FontSize.micro))
+                .foregroundStyle(Theme.Colors.textTertiary)
+                .help(media.isMuted ? "Unmute tab" : "Mute tab")
+                .accessibilityLabel(media.isMuted ? "Unmute \(tab.displayTitle)" : "Mute \(tab.displayTitle)")
             }
             Text(tab.displayTitle)
                 .font(Theme.Fonts.caption)

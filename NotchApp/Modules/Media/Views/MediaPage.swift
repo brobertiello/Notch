@@ -74,7 +74,7 @@ private struct SourcePicker: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.sm) {
-            ForEach(MediaSourceKind.allCases, id: \.self) { kind in
+            ForEach(kinds, id: \.self) { kind in
                 let isSelected = kind == current
                 Button {
                     if !isSelected { controller.select(kind) }
@@ -82,12 +82,19 @@ private struct SourcePicker: View {
                     Text(kind.displayName)
                 }
                 .buttonStyle(SourceChipStyle(isSelected: isSelected))
-                .disabled(kind == .browser || !controller.runningSources.contains(kind))
+                .disabled(kind == .browser || kind == .web || !controller.runningSources.contains(kind))
                 .help(help(for: kind, isSelected: isSelected))
                 .accessibilityHint(help(for: kind, isSelected: isSelected))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
+    }
+
+    /// Notch's own Web page gets a chip only while it's the one playing — and then, to fit, only
+    /// the players that could take over are listed beside it.
+    private var kinds: [MediaSourceKind] {
+        guard current == .web else { return MediaSourceKind.allCases.filter { $0 != .web } }
+        return MediaSourceKind.allCases.filter { $0 == .web || ($0 != .browser && controller.runningSources.contains($0)) }
     }
 
     private func help(for kind: MediaSourceKind, isSelected: Bool) -> String {
@@ -173,7 +180,10 @@ private struct UpNextCard: View {
                 Text("Up next")
                     .font(Theme.Fonts.ui(Theme.FontSize.body, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
-                if !controller.upNextAvailable {
+                if let inApp = controller.inAppState {
+                    note("Playing in the Web page" + (inApp.site.map { " · \($0)" } ?? ""))
+                    InAppPlaybackButtons(controller: controller, state: inApp)
+                } else if !controller.upNextAvailable {
                     note("Up next isn't available for \(nowPlaying.sourceName)")
                 } else if controller.upNext.isEmpty {
                     note("Nothing queued")
@@ -195,6 +205,27 @@ private struct UpNextCard: View {
             .font(Theme.Fonts.small)
             .foregroundStyle(Theme.Colors.textTertiary)
             .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// Mute and Picture in Picture for the Web page's media.
+private struct InAppPlaybackButtons: View {
+    let controller: MediaController
+    let state: InAppPlayback.State
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            Button(state.isMuted ? "Unmute" : "Mute", systemImage: state.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
+                controller.toggleMute()
+            }
+            if state.hasVideo {
+                Button(state.isPictureInPicture ? "Back to Notch" : "Picture in Picture",
+                       systemImage: state.isPictureInPicture ? "pip.exit" : "pip.enter") {
+                    controller.togglePictureInPicture()
+                }
+            }
+        }
+        .buttonStyle(PeekButtonStyle())
     }
 }
 
@@ -259,7 +290,7 @@ private struct MediaEmptyState: View {
     let controller: MediaController
 
     var body: some View {
-        let players = MediaSourceKind.allCases.filter { $0 != .browser && controller.runningSources.contains($0) }
+        let players = MediaSourceKind.allCases.filter { $0 != .browser && $0 != .web && controller.runningSources.contains($0) }
         Card {
             PlaceholderContent(icon: "music.note", title: "Nothing playing",
                                detail: "Play something in Spotify, Music or a browser")

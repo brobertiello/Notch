@@ -81,6 +81,8 @@ final class PermissionsStatus {
              settingsURL: pane("Privacy_Automation")),
         Item(id: "calendar", title: "Calendars", purpose: "Next event on the Home page", state: .unknown,
              settingsURL: pane("Privacy_Calendars")),
+        Item(id: "reminders", title: "Reminders", purpose: "To-do list synced with a Reminders list", state: .unknown,
+             settingsURL: pane("Privacy_Reminders")),
         Item(id: "camera", title: "Camera", purpose: "Mirror page", state: .unknown,
              settingsURL: pane("Privacy_Camera")),
         Item(id: "notifications", title: "Notifications", purpose: "Pomodoro phase changes", state: .unknown,
@@ -97,6 +99,12 @@ final class PermissionsStatus {
         default: .denied
         }
         set("calendar", calendar)
+        let reminders: State = switch EKEventStore.authorizationStatus(for: .reminder) {
+        case .fullAccess, .authorized: .granted
+        case .notDetermined: .notAsked
+        default: .denied
+        }
+        set("reminders", reminders)
         let camera: State = switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .authorized: .granted
         case .notDetermined: .notAsked

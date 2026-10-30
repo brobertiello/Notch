@@ -33,6 +33,17 @@ final class MediaController {
 
     var isPlaying: Bool { nowPlaying?.isPlaying ?? false }
 
+    /// Playback from Notch's own Web page: commands go to it directly, and it adds mute and
+    /// Picture in Picture.
+    let inApp: InAppPlayback
+    var isInApp: Bool { nowPlaying?.isInApp ?? false }
+    /// The in-app state while it's what's showing.
+    var inAppState: InAppPlayback.State? { isInApp ? inApp.state : nil }
+
+    init(inApp: InAppPlayback = InAppPlayback()) {
+        self.inApp = inApp
+    }
+
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var runner: AdapterRunner?
     @ObservationIgnored private var streamState = AdapterStreamState()
@@ -207,7 +218,7 @@ final class MediaController {
 
     private func applicationsChanged(terminated bundleID: String?) {
         let ids = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
-        runningSources = Set(ids.compactMap { MediaSourceKind(bundleID: $0) })
+        runningSources = Set(ids.compactMap { MediaSourceKind(bundleID: $0) }).subtracting([.web])
         if let bundleID, backend == .playerNotifications, playerStates[bundleID] != nil {
             playerDidChange(bundleID, nil)
         }
@@ -215,11 +226,25 @@ final class MediaController {
 
     // MARK: Commands
 
-    func togglePlayPause() { command(.togglePlayPause, script: .playPause) }
+    func togglePlayPause() {
+        if let controls = inAppControls { return controls.togglePlayback() }
+        command(.togglePlayPause, script: .playPause)
+    }
     func play() { command(.play, script: .play) }
     func pause() { command(.pause, script: .pause) }
-    func next() { command(.nextTrack, script: .next) }
-    func previous() { command(.previousTrack, script: .previous) }
+    /// In-app (web) playback skips ±10 s instead of changing track.
+    func next() {
+        if let controls = inAppControls { return controls.skip(by: InAppPlayback.skipInterval) }
+        command(.nextTrack, script: .next)
+    }
+    func previous() {
+        if let controls = inAppControls { return controls.skip(by: -InAppPlayback.skipInterval) }
+        command(.previousTrack, script: .previous)
+    }
+    func toggleMute() { inAppControls?.toggleMute() }
+    func togglePictureInPicture() { inAppControls?.togglePictureInPicture() }
+
+    private var inAppControls: (any InAppPlaybackControls)? { isInApp ? inApp.controls : nil }
 
     func seek(to seconds: TimeInterval) {
         guard var current = nowPlaying else { return }
@@ -227,7 +252,9 @@ final class MediaController {
         current.elapsed = seconds
         current.timestamp = Date()
         nowPlaying = current
-        if backend == .adapter, let runner {
+        if let controls = inAppControls {
+            controls.seek(to: seconds)
+        } else if backend == .adapter, let runner {
             Task { await runner.seek(to: seconds) }
         } else if let bundleID = scriptablePlayer {
             Task { await PlayerScripts.transport(.seek(seconds), bundleID: bundleID) }
@@ -240,7 +267,7 @@ final class MediaController {
         switch source {
         case .spotify: bundleID = MediaSourceKind.spotifyBundleID
         case .appleMusic: bundleID = MediaSourceKind.musicBundleID
-        case .browser: return
+        case .browser, .web: return
         }
         guard nowPlaying?.source != source, PlayerScripts.isRunning(bundleID) else { return }
         let pauseFirst = isPlaying

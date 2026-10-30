@@ -57,6 +57,7 @@ targets:
         NSAppleEventsUsageDescription: Notch controls Spotify and Music to show what's playing and to play, pause and skip.
         NSCameraUsageDescription: Notch shows a camera preview on the Mirror page.
         NSCalendarsFullAccessUsageDescription: Notch shows your next calendar event on the Home page.
+        NSRemindersFullAccessUsageDescription: Notch keeps its to-do list in a Reminders list, so it syncs with your iPhone.
         NSLocationWhenInUseUsageDescription: Notch uses your location for the weather on the Home page.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true

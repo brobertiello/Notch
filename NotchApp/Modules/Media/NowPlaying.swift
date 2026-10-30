@@ -2,7 +2,8 @@ import Foundation
 
 /// The players the Media page's source picker knows about (SPEC §2.2).
 enum MediaSourceKind: String, CaseIterable, Sendable {
-    case spotify, appleMusic, browser
+    /// `web` is Notch's own Web page (published to Now Playing by the Web module).
+    case spotify, appleMusic, browser, web
 
     static let spotifyBundleID = "com.spotify.client"
     static let musicBundleID = "com.apple.Music"
@@ -16,7 +17,9 @@ enum MediaSourceKind: String, CaseIterable, Sendable {
     init?(bundleID: String, parentBundleID: String? = nil) {
         // Browser media is often reported by a helper process with the browser as parent.
         let ids = [bundleID, parentBundleID].compactMap(\.self)
-        if ids.contains(Self.spotifyBundleID) {
+        if let own = Bundle.main.bundleIdentifier, ids.contains(own) {
+            self = .web
+        } else if ids.contains(Self.spotifyBundleID) {
             self = .spotify
         } else if ids.contains(Self.musicBundleID) {
             self = .appleMusic
@@ -32,6 +35,7 @@ enum MediaSourceKind: String, CaseIterable, Sendable {
         case .spotify: "Spotify"
         case .appleMusic: "Apple Music"
         case .browser: "Browser"
+        case .web: "Web"
         }
     }
 }
@@ -53,6 +57,8 @@ struct NowPlaying: Equatable, Sendable {
     var artworkData: Data?
 
     var source: MediaSourceKind? { MediaSourceKind(bundleID: bundleID, parentBundleID: parentBundleID) }
+    /// Playing in Notch's own Web page.
+    var isInApp: Bool { source == .web }
 
     /// Identity of the track, for detecting skips (artwork and progress reset).
     var trackKey: String { [bundleID, title, artist ?? "", album ?? ""].joined(separator: "\u{1F}") }

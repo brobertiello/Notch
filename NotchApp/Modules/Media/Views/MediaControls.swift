@@ -113,18 +113,19 @@ struct TransportControls: View {
         let play = large ? Theme.Size.mediaPlayButtonLarge : Theme.Size.mediaPlayButton
         let glyph = large ? Theme.Size.mediaTransportGlyphLarge : Theme.FontSize.title
 
+        let inApp = controller.isInApp
         HStack(spacing: large ? Theme.Spacing.lg : Theme.Spacing.sm) {
-            Button { controller.previous() } label: { Image(systemName: "backward.fill") }
+            Button { controller.previous() } label: { Image(systemName: inApp ? "gobackward.10" : "backward.fill") }
                 .buttonStyle(TransportButtonStyle(diameter: side, glyph: glyph))
-                .accessibilityLabel("Previous track")
+                .accessibilityLabel(inApp ? "Back 10 seconds" : "Previous track")
             Button { controller.togglePlayPause() } label: {
                 Image(systemName: controller.isPlaying ? "pause.fill" : "play.fill")
             }
             .buttonStyle(TransportButtonStyle(diameter: play, glyph: glyph, prominent: true))
             .accessibilityLabel(controller.isPlaying ? "Pause" : "Play")
-            Button { controller.next() } label: { Image(systemName: "forward.fill") }
+            Button { controller.next() } label: { Image(systemName: inApp ? "goforward.10" : "forward.fill") }
                 .buttonStyle(TransportButtonStyle(diameter: side, glyph: glyph))
-                .accessibilityLabel("Next track")
+                .accessibilityLabel(inApp ? "Forward 10 seconds" : "Next track")
         }
     }
 }

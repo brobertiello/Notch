@@ -117,6 +117,10 @@ struct WebSiteSettings: Codable, Equatable, Sendable {
     var allowsJavaScript = true
     /// WebKit's Lockdown Mode for this site's pages: no JIT, fewer web fonts and APIs.
     var lockdown = false
+    /// Page zoom (1 = 100%).
+    var zoom = 1.0
+    /// Ask for the phone version of the site (an iPhone user agent).
+    var mobile = false
 
     var isDefault: Bool { self == WebSiteSettings() }
 
@@ -130,6 +134,8 @@ struct WebSiteSettings: Codable, Equatable, Sendable {
         blocksContent = (try? container.decode(Bool.self, forKey: .blocksContent)) ?? defaults.blocksContent
         allowsJavaScript = (try? container.decode(Bool.self, forKey: .allowsJavaScript)) ?? defaults.allowsJavaScript
         lockdown = (try? container.decode(Bool.self, forKey: .lockdown)) ?? defaults.lockdown
+        zoom = (try? container.decode(Double.self, forKey: .zoom)).map(WebZoom.clamped) ?? defaults.zoom
+        mobile = (try? container.decode(Bool.self, forKey: .mobile)) ?? defaults.mobile
     }
 
     /// Short description for the settings list ("Pop-ups allowed · No JavaScript").
@@ -140,8 +146,33 @@ struct WebSiteSettings: Codable, Equatable, Sendable {
         if !blocksContent { parts.append("Ads allowed") }
         if !allowsJavaScript { parts.append("No JavaScript") }
         if lockdown { parts.append("Lockdown") }
+        if zoom != 1 { parts.append("Zoom \(WebZoom.label(zoom))") }
+        if mobile { parts.append("Mobile site") }
         return parts.joined(separator: " · ")
     }
+}
+
+/// Page zoom steps, as browsers offer them. Pure — tested.
+enum WebZoom {
+    static let levels: [Double] = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
+
+    static func clamped(_ zoom: Double) -> Double {
+        guard zoom.isFinite else { return 1 }
+        return min(max(zoom, levels.first ?? 1), levels.last ?? 1)
+    }
+
+    /// The next level in (`by` > 0) or out (`by` < 0) from `zoom`, which may sit between levels.
+    static func step(_ zoom: Double, by direction: Int) -> Double {
+        if direction > 0 { return levels.first { $0 > zoom + 0.001 } ?? levels.last ?? zoom }
+        return levels.last { $0 < zoom - 0.001 } ?? levels.first ?? zoom
+    }
+
+    static func label(_ zoom: Double) -> String { "\(Int((zoom * 100).rounded()))%" }
+}
+
+/// The iPhone Safari user agent "Mobile Site" sends.
+enum WebUserAgent {
+    static let mobile = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
 }
 
 /// A blocked pop-up or redirect, shown as a toast over the page with a way through.
@@ -156,6 +187,7 @@ struct WebNotice: Identifiable, Equatable {
     /// The site that tried it, for "Always allow on …".
     let site: String
     var count = 1
+    let blockedAt = Date()
 
     var message: String {
         let what = kind == .popup ? "pop-up" : "redirect"

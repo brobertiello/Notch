@@ -35,6 +35,9 @@ final class NotchPanel: NSPanel {
     /// The panel lives in the menu bar area; don't let AppKit push it below the menu bar.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    /// Set by a field's submit action to keep typing after Return (the Find bar).
+    var returnKeepsTextInput = false
+
     func beginTextInput() {
         wantsKeyForTextInput = true
         makeKey()
@@ -74,9 +77,12 @@ final class NotchPanel: NSPanel {
         case .keyDown where wantsKeyForTextInput && !isComposing:
             let isReturn = event.keyCode == 36 || event.keyCode == 76
             let isEscape = event.keyCode == 53
-            // In a web page Return is just typing (comments, editors); only Esc hands focus back.
-            let ends = isEscape || (isReturn && !((firstResponder as? NSView).map(Self.isInWebView) ?? false))
+            let inWebView = (firstResponder as? NSView).map(Self.isInWebView) ?? false
             super.sendEvent(event)
+            // In a web page Return is just typing (comments, editors), and a field may ask to keep
+            // the keyboard (Find: Return = next match); otherwise Return and Esc hand focus back.
+            let ends = isEscape || (isReturn && !inWebView && !returnKeepsTextInput)
+            returnKeepsTextInput = false
             // Let the field's onSubmit run first, then give the keyboard back.
             if ends { DispatchQueue.main.async { [weak self] in self?.endTextInput() } }
         default:

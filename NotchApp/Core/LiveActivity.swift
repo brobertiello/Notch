@@ -38,6 +38,9 @@ struct LiveActivity: Identifiable {
     /// Content for the hover peek (below the notch line): the activity's quick controls.
     /// nil → the peek shows the time and date instead.
     var peek: AnyView?
+    /// A two-finger swipe left or right over the closed notch or peek (now playing: previous /
+    /// next). Returns false if it did nothing.
+    var onSwipe: (@MainActor (SwipeDirection) -> Bool)?
 
     func isExpired(at now: Date) -> Bool {
         if let expiresAt { return expiresAt <= now }

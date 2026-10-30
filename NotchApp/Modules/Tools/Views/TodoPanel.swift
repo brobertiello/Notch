@@ -39,6 +39,13 @@ struct TodoPanel: View {
             Text("To-do")
                 .font(Theme.Fonts.ui(Theme.FontSize.body, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
+            if case .connected(let list) = store.reminders.status {
+                Label(list, systemImage: "checklist")
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                    .help("Synced with the “\(list)” list in Reminders")
+                    .accessibilityLabel("Synced with Reminders list \(list)")
+            }
             Spacer(minLength: Theme.Spacing.sm)
             Text("\(store.doneCount) of \(store.items.count) done")
                 .font(Theme.Fonts.caption)

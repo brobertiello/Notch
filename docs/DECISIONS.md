@@ -602,3 +602,28 @@ a critically damped spring's long tail made closing feel slow); expanding keeps 
 - **Not exposed:** a third-party-cookie switch (no public WKWebView API; WebKit's tracking
   prevention is on by default), keyboard shortcuts for tabs (the panel isn't key outside text
   fields), web extensions (`WKWebExtension`, macOS 15.4+) — a later experiment if the lists fall short.
+
+## 2026-10-29 — Web media, Picture in Picture, downloads, swipes, Agents summary, Shelf actions, Reminders
+
+- **Web media through Now Playing.** WebKit doesn't publish a third-party WKWebView's media to macOS Now
+  Playing, so the Web module does it (MPNowPlayingInfoCenter + MPRemoteCommandCenter) from a media script
+  that runs in its own content world in every frame. The Media module then sees Notch as just another
+  player (source "Web") through mediaremote-adapter; mute, ±10 s and PiP — which MediaRemote doesn't
+  carry — go through a small shared `InAppPlayback` object instead of the modules depending on each other.
+- **Picture in Picture uses WebKit SPI.** `_allowsPictureInPictureMediaPlayback` (set with KVC, guarded by
+  `responds(to:)`) — off by default for apps on macOS. WebKit fires `enterpictureinpicture` as the PiP
+  window appears, so the notch closes after `pictureInPictureSettleMs`. Leaving, the mode change arrives as
+  the video starts to move; the window's ✕ pauses first and its back button doesn't, which is how the two
+  are told apart. The parking window now sits exactly where the page last was (still invisible, behind
+  everything), so a returning video flies back under the notch rather than to an off-screen point; WebKit
+  pauses it on the way (the page is hidden), so it's resumed on arrival.
+- **Downloads are back, guarded** (the earlier "no downloads" rule). Confirm each one; refuse
+  apps/installers/scripts by every extension and by MIME type; never from embedded frames; quarantine.
+- **Page shortcuts are hot keys while the panel is open** (⌘F, ⌘G, ⇧⌘G, ⌘+, ⌘−, ⌘0), like ⌘1–⌘8. The Find
+  field keeps the keyboard after Return (`NotchPanel.returnKeepsTextInput`).
+- **Swipes** use the container view's leftover scroll events, so scroll views and the web page keep theirs.
+- **Agents' away summary and tool tail** need no new hooks: PreToolUse and Stop are already installed, and
+  the final reply is read from the transcript (read-only). Nothing is written back to Claude.
+- **Reminders is the to-do list's source of truth** when synced (a "Notch" list by default); the local
+  file is moved aside (`todos.json.moved-to-reminders`) after the one-time migration.
+

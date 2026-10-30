@@ -32,6 +32,10 @@
 - Priority order is fixed for v1 (shown read-only in Settings); make it reorderable later.
 - Clicking the Allow button in the ear resolves the request without opening the panel.
 - Activities from disabled modules are never shown.
+- Two-finger trackpad swipes over the notch (Settings › General › Trackpad, on by default): down opens,
+  up closes (peek, or the open panel where nothing scrolls), left/right over the now-playing ears go to
+  the previous/next track (±10 s for Web page media). A haptic tick confirms a swipe and marks a dragged
+  file reaching a drop zone.
 
 ## 2. Expanded panel
 
@@ -55,26 +59,34 @@
 
 **Shelf**
 - Dashed drop area, 6-column grid of file tiles (thumbnail or type badge, name, size, × remove).
-- Items expire after 1 day (configurable). Drag a tile out to use the file anywhere.
-- Actions: AirDrop all, Clear shelf. Empty state: "Shelf is empty — drag files onto the notch".
+- Items expire after 1 day (configurable); pinned items (pin badge) never expire. Drag a tile out to use the file anywhere.
+- Right-click a tile: Open, Pin, Copy Path, Convert To (PNG / JPEG / HEIC) and Resize (50%, 25%, 2048 px,
+  1024 px) for images, Compress (HEVC 1080p / H.264 720p MP4) for videos, Compress to ZIP, Remove. Results
+  land on the Shelf as new items; the original stays.
+- Actions: AirDrop all, Zip all, Clear shelf (keeps pinned items). Empty state: "Shelf is empty — drag files onto the notch".
 
 **Tools** — 3 equal columns:
 - **Pomodoro:** mode chips (Focus 25 / Short break 5 / Long break 15), large ring, `MM:SS`, "N focus sessions today", Start/Pause, Reset. Notification + optional sound at transitions; long break after 4 focus sessions.
-- **To-do:** checklist with done count, add-task field. (v1.1: favorites, auto-archive completed after 24 h.)
-- **Clipboard:** recent items (text, code in mono, images, links) with source app tag; click to copy (shows "Copied" for 1.5 s); ⌥-click to paste into the front app. Concealed/transient pasteboard types are never stored. Global shortcut ⌘⇧V opens this page.
+- **To-do:** checklist with done count, add-task field. Synced with a Reminders list ("Notch" by default,
+  changeable in Settings › Tools) so it matches the owner's iPhone; tasks checked off show until the end
+  of the day. The first sync moves local items into Reminders. Off (or no access): a local list as before.
+- **Clipboard:** a Clear button (click twice to confirm) beside Pause. Recent items (text, code in mono, images, links) with source app tag; click to copy (shows "Copied" for 1.5 s); ⌥-click to paste into the front app. Concealed/transient pasteboard types are never stored. Global shortcut ⌘⇧V opens this page.
 
 **Agents** (Claude Code)
 - Left: session list — name (project folder), status line, where it runs (Terminal / VS Code / Desktop), age. Status dot colors: amber = needs you, blue = working, green = done, grey ring = idle.
-- Right top: **Permission request card** — tool, command/target in mono, cwd, buttons **Allow once**, **Always allow `<rule>`**, **Deny**. When none pending: "No pending requests" + last decision.
-- Right bottom: recent activity for the selected session (time · event) and gauges: context used %, 5-hour limit %, session cost.
+- Right top: **Permission request card** — tool, command/target in mono, cwd, buttons **Allow once**, **Always allow `<rule>`**, **Deny**. Several pending: ‹ 2 of 3 › steps through the queue. When none pending: a **while you were away** summary (turns that ended while the page wasn't showing: session, outcome, duration, the start of Claude's final reply; "Got it" or leaving the page clears it), else "No pending requests" + last decision. Home's agents card shows the same summary as one row.
+- Right bottom: live activity for the selected session — tool calls with tool icon, name and target in mono (the newest highlighted while working), other events as text — and gauges: context used %, 5-hour limit %, session cost. All from the existing hooks and read-only transcript reads; nothing is added to the agents' context.
 - "Jump to terminal" focuses the app hosting the session.
 
 **Web**
-- One toolbar row: back / forward / reload, address field (plain words → search engine from Settings; lock or private glyph), Go, then three menus — bookmarks, protections (shield), tabs (count).
+- One toolbar row: back / forward / reload, address field (plain words → search engine from Settings; lock or private glyph; zoom % when not 100%), Go, a Picture in Picture button while the tab has a video, then four menus — bookmarks, page (find, zoom, mobile site), protections (shield), tabs (count).
+- Media: a tab playing audio/video is published to macOS Now Playing, so it shows as the "Web" player in the Media page, Home card, ears and peek (peek: −10 s, play/pause, +10 s, mute, Picture in Picture) and takes the media keys (⏮/⏭ skip 10 s). Tabs playing sound show a speaker (click to mute). Picture in Picture: the video flies to its corner, then the notch closes; coming back (Notch's button, or the PiP window's own back button) the notch opens first and the video flies into the page. The PiP window's ✕ just closes it.
+- While the panel is open on the Web page: ⌘F find (search as you type, Return / ⌘G next, ⇧⌘G previous), ⌘+ / ⌘− / ⌘0 zoom (remembered per site). "Mobile Site" (per site) asks for the phone version.
 - Tabs: a slim strip appears only with 2+ tabs (Show Tab Bar in the tabs menu hides it for good); ⌘-click opens a link in a background tab. Private tabs share a throwaway data store dropped with the last private tab and aren't restored; regular tabs reopen after relaunch (loading when first shown). A blank tab shows bookmark tiles.
-- Protections: pop-ups (Block Scripted — default, clicked links open as tabs / Block All / Allow), redirect guard (no cross-site navigation by script or embedded frame without a click), native content blocking (EasyList, EasyPrivacy, URLhaus via `WKContentRuleList`, refreshed every 4 days), HTTPS upgrade, Safe Browsing warnings, no downloads, no app-launching schemes, no camera/mic.
+- Protections: pop-ups (Block Scripted — default, clicked links open as tabs / Block All / Allow), redirect guard (no cross-site navigation by script or embedded frame without a click), native content blocking (EasyList, EasyPrivacy, URLhaus via `WKContentRuleList`, refreshed every 4 days), HTTPS upgrade, Safe Browsing warnings, no app-launching schemes, no camera/mic.
+- Downloads go to the Shelf after a yes in a toast (name, size, site); apps, installers, disk images and scripts are refused outright, embedded frames can't start downloads, and files are quarantined like a Safari download (Gatekeeper checks them when opened). With the Shelf off they go to ~/Downloads.
 - Blocked pop-ups/redirects show a toast over the page: Open/Follow, Always Allow (for the site), dismiss.
-- Per-site (shield menu): ads & trackers, pop-up policy, redirects, JavaScript, Lockdown Mode, clear site data, reset. Clear cache / cookies / all website data from the shield menu; Settings › Web lists site exceptions and stored website data.
+- Per-site (shield menu): ads & trackers, pop-up policy, redirects, JavaScript, Lockdown Mode, clear site data, reset. "Blocked This Session" lists blocked pop-ups and redirects (click one to open it in a new tab). Clear cache / cookies / all website data from the shield menu; Settings › Web lists site exceptions and stored website data.
 - Web views stay alive (and keep playing) when the notch closes; the loading bar and toast float over the page so it gets every remaining point.
 
 **Mirror**

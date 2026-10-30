@@ -250,6 +250,8 @@ enum Theme {
         static let switchHeight: CGFloat = 24
         static let switchKnob: CGFloat = 18
         static let minTouchTarget: CGFloat = 28
+        /// How far two fingers travel on the trackpad before a swipe over the notch acts.
+        static let swipeThreshold: CGFloat = 28
 
         static let mediaArtEar: CGFloat = 20
         static let mediaArtPeek: CGFloat = 44
@@ -344,6 +346,9 @@ enum Theme {
         static let agentsButtonsGap: CGFloat = 14
         static let agentsIdleRingWidth: CGFloat = 1.5
         static let agentsActivityTimeWidth: CGFloat = 38
+        static let agentsToolIconWidth: CGFloat = 14
+        /// Lines up a finished task's message with its name (past the status dot).
+        static let agentsAwayIndent: CGFloat = 16
         static let agentsActivityGap: CGFloat = 7
         static let agentsDetailsGap: CGFloat = 18
         static let agentsGaugesWidth: CGFloat = 160
@@ -375,6 +380,8 @@ enum Theme {
         static let webNoticePaddingV: CGFloat = 6
         static let webNoticePaddingH: CGFloat = 12
         static let webNoticeInset: CGFloat = 12
+        static let webFindFieldWidth: CGFloat = 160
+        static let webDownloadProgressWidth: CGFloat = 90
         /// Blank tab's bookmark tiles.
         static let webStartTileWidth: CGFloat = 150
         static let webStartMaxWidth: CGFloat = 560
@@ -408,6 +415,14 @@ enum Theme {
         static let copiedFlash: TimeInterval = 1500.0 / 1000
         /// How long a blocked pop-up / redirect toast stays up.
         static let webNoticeDisplay: TimeInterval = 8000.0 / 1000
+        /// The notch opens this long before a video leaves Picture in Picture, so it lands in
+        /// the page instead of flying to where the page was parked.
+        static let pictureInPictureReturn: TimeInterval = 450.0 / 1000
+        /// How long the video takes to fly from the page into its Picture in Picture window; the
+        /// notch closes after that.
+        static let pictureInPictureSettle: TimeInterval = 550.0 / 1000
+        /// How long a "Clear all?" stays armed for its confirming second click.
+        static let confirmWindow: TimeInterval = 3000.0 / 1000
         static let switchDuration: TimeInterval = 200.0 / 1000
         static var switchAnimation: Animation { .easeInOut(duration: switchDuration) }
         /// Each waveform bar's half-cycle; bars spread across this range so they drift apart.

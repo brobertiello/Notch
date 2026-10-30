@@ -13,7 +13,8 @@ final class ToolsModule: NotchModule {
     let tabSide = TabSide.left
 
     let timer = PomodoroTimer()
-    let todos = TodoStore(directory: TodoStore.defaultDirectory())
+    let todos = TodoStore(directory: TodoStore.defaultDirectory(),
+                          syncsWithReminders: UserDefaults.standard.object(forKey: TodoStore.syncKey) as? Bool ?? true)
     let clipboard = ClipboardHistory()
 
     /// SPEC asked for ⌘⇧V, but a global ⌘⇧V would swallow "Paste and Match Style" in every app;

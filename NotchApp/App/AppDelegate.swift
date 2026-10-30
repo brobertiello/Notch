@@ -23,10 +23,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         settings = SettingsStore()
         activityCenter = ActivityCenter()
-        let modules: [any NotchModule] = [HomeModule(), MediaModule(activityCenter: activityCenter), ShelfModule(), ToolsModule(activityCenter: activityCenter),
-                                          AgentsModule(activityCenter: activityCenter), WebModule(), MirrorModule()]
+        // Web media reaches the Media module through Now Playing; this carries the extras.
+        let inApp = InAppPlayback()
+        let modules: [any NotchModule] = [HomeModule(), MediaModule(activityCenter: activityCenter, inApp: inApp), ShelfModule(),
+                                          ToolsModule(activityCenter: activityCenter), AgentsModule(activityCenter: activityCenter),
+                                          WebModule(inApp: inApp), MirrorModule()]
         registry = ModuleRegistry(modules: modules, settings: settings, activityCenter: activityCenter)
         screenManager = ScreenManager(registry: registry, activityCenter: activityCenter, settings: settings)
+        // Web downloads land on the Shelf while it's on.
+        (registry.module(.web) as? WebModule)?.browser.downloads.deliver = { [weak registry] urls in
+            guard let registry, registry.isEnabled(.shelf), let shelf = registry.module(.shelf) as? ShelfModule else { return false }
+            shelf.keep(urls, moving: true)
+            return true
+        }
 
         registry.startEnabled()
         screenManager.start()

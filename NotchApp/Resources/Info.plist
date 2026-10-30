@@ -39,5 +39,7 @@
 	<string>Personal use only.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Notch uses your location for the weather on the Home page.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Notch keeps its to-do list in a Reminders list, so it syncs with your iPhone.</string>
 </dict>
 </plist>

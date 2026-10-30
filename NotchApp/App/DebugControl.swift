@@ -65,6 +65,21 @@ final class DebugControl {
             let store = (registry.module(.shelf) as? ShelfModule)?.store
             if argument.hasPrefix("add:") { store?.add([URL(fileURLWithPath: String(argument.dropFirst(4)))]) }
             if argument == "clear" { store?.clear() }
+            // shelf:pin|zip|copypath|convert:<png|jpeg|heic>|resize:<0|1|2|3>|compress:<hevc1080|h264720> — on the newest item.
+            if let store, let item = store.items.first {
+                let parts = argument.split(separator: ":").map(String.init)
+                switch parts.first {
+                case "pin": store.togglePin(item.id)
+                case "zip": store.zip(parts.count > 1 ? store.items : [item])
+                case "copypath": store.copyPath(item)
+                case "convert": parts.last.flatMap(ShelfImageFormat.init(rawValue:)).map { store.convert(item, to: $0) }
+                case "resize": parts.last.flatMap(Int.init).map { store.resize(item, ShelfResize.choices[$0]) }
+                case "compress": parts.last.flatMap(ShelfVideoPreset.init(rawValue:)).map { store.compressVideo(item, $0) }
+                default: break
+                }
+                Logger.app.notice("shelf: \(store.items.map { "\($0.fileName)\($0.isPinned ? "📌" : "")" }, privacy: .public) message=\(store.message ?? "-", privacy: .public)")
+                WebMediaDebug.log("shelf \(argument): \(store.items.map { "\($0.fileName) \($0.formattedSize)\($0.isPinned ? " pinned" : "")" }) message=\(store.message ?? "-")")
+            }
         case "pomodoro", "todo":
             guard let tools = registry.module(.tools) as? ToolsModule else { break }
             switch argument {
@@ -80,6 +95,10 @@ final class DebugControl {
             case "remove": tools.timer.timers.others.last.map { tools.timer.removeTimer($0.id) }
             case let text where text.hasPrefix("set:"): Int(text.dropFirst(4)).map { tools.timer.setDuration(minutes: $0) }
             case let text where text.hasPrefix("add:"): tools.todos.add(String(text.dropFirst(4)))
+            case "state":
+                WebMediaDebug.log("todos status=\(tools.todos.reminders.status) sync=\(tools.todos.syncsWithReminders) items=\(tools.todos.items.map { "\($0.done ? "☑" : "☐") \($0.text)" })")
+            case let text where text.hasPrefix("toggle:"): Int(text.dropFirst(7)).flatMap { tools.todos.items.indices.contains($0) ? tools.todos.items[$0].id : nil }.map(tools.todos.toggle)
+            case let text where text.hasPrefix("remove:"): Int(text.dropFirst(7)).flatMap { tools.todos.items.indices.contains($0) ? tools.todos.items[$0].id : nil }.map(tools.todos.remove)
             default: break
             }
         case "focus":
@@ -138,6 +157,35 @@ final class DebugControl {
             if argument == "allow" { browser.allowNoticeSite() }
             if argument == "dismiss" { browser.dismissNotice() }
             if argument == "updatefilters" { browser.contentBlocker.updateNow() }
+            // Page shortcuts: web:page:find|next|previous|zoomin|zoomout|actual. Downloads: web:download:accept|decline.
+            if argument.hasPrefix("page:") {
+                let commands: [String: PageCommand] = ["find": .find, "next": .findNext, "previous": .findPrevious,
+                                                       "zoomin": .zoomIn, "zoomout": .zoomOut, "actual": .actualSize]
+                if let command = commands[String(argument.dropFirst(5))] {
+                    NotificationCenter.default.post(name: NotchCommands.page, object: command)
+                }
+            }
+            if argument.hasPrefix("find:") {
+                let text = String(argument.dropFirst(5))
+                Task { WebMediaDebug.log("find \(text): \(await browser.find(text))") }
+            }
+            if argument == "download:accept" { browser.downloads.accept() }
+            if argument == "download:decline" { browser.downloads.decline() }
+            // Media: web:media:toggle|mute|pip|skip:<s>|state (state → ~/Library/Caches/notch-debug-media.txt).
+            if argument.hasPrefix("media:") {
+                let action = argument.dropFirst(6)
+                switch action {
+                case "toggle": browser.togglePlayback()
+                case "mute": browser.toggleMute()
+                case "pip": if let tab = browser.nowPlayingTab ?? browser.selectedTab { browser.togglePictureInPicture(in: tab) }
+                case let skip where skip.hasPrefix("skip:"): Double(skip.dropFirst(5)).map(browser.skip(by:))
+                case "state":
+                    let tab = browser.nowPlayingTab
+                    let media = tab?.media
+                    WebMediaDebug.log("state tab=\(tab?.displayTitle ?? "-") media=\(media.map { "\($0.playback.rawValue) t=\(Int($0.time)) d=\($0.duration.map { String(Int($0)) } ?? "live") muted=\($0.isMuted) video=\($0.hasVideo) pip=\($0.isPictureInPicture) art=\($0.artworkURL?.absoluteString ?? "-")" } ?? "-") inApp=\(String(describing: browser.playback.state)) pageArt=\(tab?.pageArtwork?.size.debugDescription ?? "-")")
+                default: break
+                }
+            }
             if argument.hasPrefix("tabbar:") { browser.showsTabBar = argument == "tabbar:on" }
             // Current site's settings: web:site:js|block|redirects|lockdown:on|off, web:site:reset.
             if argument.hasPrefix("site:"), let site = browser.currentSite {
@@ -148,6 +196,7 @@ final class DebugControl {
                 case "block": browser.updateSettings(for: site) { $0.blocksContent = on }
                 case "redirects": browser.updateSettings(for: site) { $0.allowsRedirects = on }
                 case "lockdown": browser.updateSettings(for: site) { $0.lockdown = on }
+                case "mobile": browser.updateSettings(for: site) { $0.mobile = on }
                 case "reset": browser.resetSettings(for: site)
                 default: break
                 }
@@ -173,6 +222,9 @@ final class DebugControl {
                     rules=\(browser.selectedTab?.appliedRules ?? [])
                     sites=\(browser.siteSettings.map { "\($0.key): \($0.value.summary)" }.sorted())
                     fullscreen=\(browser.isPageFullscreen) title=\(browser.title)
+                    zoom=\(browser.currentZoom) pageZoom=\(browser.webView?.pageZoom ?? 0) agent=\(browser.webView?.customUserAgent ?? "-")
+                    download=\(browser.downloads.current?.message ?? "-")
+                    blocked=\(browser.blockedLog.map { WebBlockedLogLabel.text($0) })
                     """
                     try? text.write(to: URL(fileURLWithPath: NSHomeDirectory() + "/Library/Caches/notch-debug-web.txt"),
                                     atomically: true, encoding: .utf8)
@@ -210,6 +262,20 @@ final class DebugControl {
             let zone: DropZone? = argument == "keep" ? .keepOnShelf : argument == "airdrop" ? .airDrop : nil
             screenManager.activeController?.debugShowDragTarget(zone)
         default: Logger.app.error("Unknown debug command: \(command)")
+        }
+    }
+}
+/// Web media state for development (`~/Library/Caches/notch-debug-media.txt`).
+enum WebMediaDebug {
+    static func log(_ text: String) {
+        let url = URL(fileURLWithPath: NSHomeDirectory() + "/Library/Caches/notch-debug-media.txt")
+        let line = "\(Date().timeIntervalSince1970) \(text)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(line.utf8))
+            try? handle.close()
+        } else {
+            try? line.write(to: url, atomically: true, encoding: .utf8)
         }
     }
 }

@@ -137,6 +137,25 @@ enum HookDecoding {
         return nil
     }
 
+    /// The first line or two of Claude's latest main-thread reply in a transcript tail
+    /// (JSONL; `tail` may start mid-line), for the "while you were away" summary.
+    static func lastAssistantText(transcriptTail tail: Data, limit: Int = 200) -> String? {
+        for line in tail.split(separator: UInt8(ascii: "\n")).reversed() {
+            guard let json = try? JSONDecoder().decode(JSONValue.self, from: Data(line)),
+                  json["type"]?.string == "assistant", json["isSidechain"] != .bool(true),
+                  case .array(let content) = json["message"]?["content"] else { continue }
+            let text = content.compactMap { $0["type"]?.string == "text" ? $0["text"]?.string : nil }
+                .joined(separator: " ")
+                .split(whereSeparator: \.isNewline)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+            guard !text.isEmpty else { continue }
+            return text.count > limit ? String(text.prefix(limit - 1)) + "…" : text
+        }
+        return nil
+    }
+
     /// Context window for a model id. The Claude 5 models have 1M tokens; older ones 200K
     /// unless running with the 1M option ("[1m]") — or already past 200K.
     static func contextWindow(model: String?, tokens: Int) -> Int {

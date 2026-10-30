@@ -191,7 +191,7 @@ struct MediaSourceKindTests {
 
     @Test("Display names")
     func displayNames() {
-        #expect(MediaSourceKind.allCases.map(\.displayName) == ["Spotify", "Apple Music", "Browser"])
+        #expect(MediaSourceKind.allCases.map(\.displayName) == ["Spotify", "Apple Music", "Browser", "Web"])
     }
 }
 

@@ -7,10 +7,10 @@ final class MediaModule: NotchModule {
     let id = ModuleID.media
     let title = "Media"
     let icon = "music.note"
-    let summary = "Spotify, Apple Music, browser audio"
+    let summary = "Spotify, Apple Music, browser and Web page audio"
     let tabSide = TabSide.left
 
-    let controller = MediaController()
+    let controller: MediaController
     let volume = SystemVolume()
 
     private let activityCenter: ActivityCenter
@@ -19,8 +19,9 @@ final class MediaModule: NotchModule {
 
     private static let activityID = "media.nowPlaying"
 
-    init(activityCenter: ActivityCenter) {
+    init(activityCenter: ActivityCenter, inApp: InAppPlayback) {
         self.activityCenter = activityCenter
+        controller = MediaController(inApp: inApp)
     }
 
     func start() {
@@ -60,7 +61,15 @@ final class MediaModule: NotchModule {
                 id: Self.activityID, kind: .nowPlaying, moduleID: .media, width: Theme.Size.closedWidthMusic,
                 leftEar: AnyView(MediaEarLeft(controller: controller)),
                 rightEar: AnyView(MediaEarRight(controller: controller)),
-                peek: AnyView(MediaPeek(controller: controller))
+                peek: AnyView(MediaPeek(controller: controller)),
+                onSwipe: { [weak controller] direction in
+                    switch direction {
+                    case .left: controller?.previous()
+                    case .right: controller?.next()
+                    case .up, .down: return false
+                    }
+                    return true
+                }
             ))
         } else {
             activityCenter.retract(id: Self.activityID)

@@ -7,6 +7,8 @@ struct AgentsPage: View {
     let store: AgentStore
     /// Shown instead of the empty state's detail while the hooks aren't installed.
     let installHint: String
+    /// Which queued request is shown (they're answered in any order).
+    @State private var requestIndex = 0
 
     var body: some View {
         Group {
@@ -20,8 +22,13 @@ struct AgentsPage: View {
                         .frame(width: Theme.Size.agentsSessionListWidth)
                         .frame(maxHeight: .infinity, alignment: .top)
                     VStack(spacing: Theme.Spacing.md) {
-                        if let request = store.pending.first {
-                            AgentPermissionCard(request: request, store: store)
+                        if !store.pending.isEmpty {
+                            let index = min(requestIndex, store.pending.count - 1)
+                            AgentPermissionCard(request: store.pending[index], store: store, index: index) { step in
+                                requestIndex = (index + step + store.pending.count) % store.pending.count
+                            }
+                        } else if !store.finishedWhileAway.isEmpty {
+                            AgentAwaySummaryCard(store: store)
                         } else {
                             AgentNoRequestsCard(lastDecision: store.lastDecision)
                         }
@@ -38,6 +45,8 @@ struct AgentsPage: View {
         // The panel gives every page `Theme.Size.pageHeight`.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .foregroundStyle(Theme.Colors.textPrimary)
+        .onAppear { store.pageAppeared() }
+        .onDisappear { store.pageDisappeared() }
     }
 
     /// The chosen session, else the one the pending request belongs to, else the most recent.
@@ -153,6 +162,9 @@ private struct AgentSessionRow: View {
 private struct AgentPermissionCard: View {
     let request: PendingPermission
     let store: AgentStore
+    /// Position in the queue, and a step to the previous (-1) or next (+1) request.
+    let index: Int
+    let step: (Int) -> Void
 
     var body: some View {
         let name = AgentText.sessionName(for: request, in: store)
@@ -165,10 +177,19 @@ private struct AgentPermissionCard: View {
                     .accessibilityLabel("Permission request from \(name)")
                 Spacer(minLength: Theme.Spacing.sm)
                 if store.pending.count > 1 {
-                    Text("1 of \(store.pending.count)")
-                        .font(Theme.Fonts.caption)
-                        .foregroundStyle(Theme.Colors.textTertiary)
-                        .accessibilityLabel("1 of \(store.pending.count) pending requests")
+                    HStack(spacing: Theme.Spacing.xs) {
+                        Button { step(-1) } label: { Image(systemName: "chevron.left") }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Previous request")
+                        Text("\(index + 1) of \(store.pending.count)")
+                            .monospacedDigit()
+                            .accessibilityLabel("\(index + 1) of \(store.pending.count) pending requests")
+                        Button { step(1) } label: { Image(systemName: "chevron.right") }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Next request")
+                    }
+                    .font(Theme.Fonts.caption.weight(.semibold))
+                    .foregroundStyle(Theme.Colors.textTertiary)
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
@@ -253,6 +274,70 @@ private struct AgentPermissionCard: View {
     }
 }
 
+/// Turns that ended while the Agents page wasn't showing: session, outcome, how long it took
+/// and the start of Claude's final reply.
+private struct AgentAwaySummaryCard: View {
+    let store: AgentStore
+    /// Rows that fit above the session details.
+    private static let shown = 3
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            HStack(spacing: Theme.Spacing.sm) {
+                Text("WHILE YOU WERE AWAY · \(store.finishedWhileAway.count) FINISHED")
+                    .font(Theme.Fonts.ui(Theme.FontSize.caption, weight: .semibold))
+                    .tracking(Theme.Size.agentsCaptionTracking)
+                    .foregroundStyle(Theme.Colors.statusDone)
+                Spacer(minLength: Theme.Spacing.sm)
+                Button("Got it") { store.dismissFinished() }
+                    .buttonStyle(AgentsButtonStyle(foreground: Theme.Colors.textSecondary, font: Theme.Fonts.small,
+                                                   paddingV: Theme.Spacing.xs, paddingH: Theme.Spacing.md))
+                    .fixedSize()
+            }
+            ForEach(store.finishedWhileAway.prefix(Self.shown)) { task in
+                Button { store.selectedSessionID = task.sessionID } label: { row(task) }
+                    .buttonStyle(ToolsPlainButtonStyle())
+            }
+            if store.finishedWhileAway.count > Self.shown {
+                Text("+\(store.finishedWhileAway.count - Self.shown) more")
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.textTertiary)
+            }
+        }
+        .padding(Theme.Size.agentsCardPadding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Size.agentsSectionRadius, style: .continuous)
+            .fill(Theme.Colors.surface))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Finished while you were away")
+    }
+
+    private func row(_ task: FinishedTask) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Size.tabGap) {
+            HStack(spacing: Theme.Spacing.sm) {
+                AgentStatusDot(status: task.failed ? .failed : .done)
+                Text(task.sessionName).font(Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold))
+                Text(task.summary).font(Theme.Fonts.small).foregroundStyle(Theme.Colors.textSecondary)
+                Spacer(minLength: Theme.Spacing.sm)
+                Text(AgentText.finishedDetail(task))
+                    .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                    .foregroundStyle(Theme.Colors.textTertiary)
+            }
+            if let message = task.message {
+                Text(message)
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                    .lineLimit(2)
+                    .padding(.leading, Theme.Size.agentsAwayIndent)
+            }
+        }
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct AgentNoRequestsCard: View {
     let lastDecision: String?
 
@@ -290,7 +375,7 @@ private struct AgentSessionDetails: View {
         HStack(alignment: .top, spacing: Theme.Size.agentsDetailsGap) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: Theme.Spacing.sm) {
-                    Text("\(session.name) · recent activity")
+                    Text("\(session.name) · live activity")
                         .font(Theme.Fonts.small)
                         .foregroundStyle(Theme.Colors.textTertiary)
                         .lineLimit(1)
@@ -331,21 +416,43 @@ private struct AgentSessionDetails: View {
         } else {
             ScrollView(.vertical, showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: Theme.Size.agentsActivityGap) {
-                    ForEach(items) { item in
+                    ForEach(Array(items.enumerated()), id: \.element.id) { offset, item in
                         HStack(alignment: .firstTextBaseline, spacing: Theme.Size.agentsItemGap) {
                             Text(item.time, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
                                 .font(Theme.Fonts.mono(Theme.FontSize.small))
                                 .foregroundStyle(Theme.Colors.textTertiary)
                                 .frame(width: Theme.Size.agentsActivityTimeWidth, alignment: .leading)
-                            Text(item.text)
-                                .font(Theme.Fonts.small)
-                                .lineLimit(1)
-                                .truncationMode(.middle)
+                            if let tool = item.tool {
+                                // A tool call: what ran, newest highlighted while the session works.
+                                Image(systemName: AgentText.toolSymbol(tool))
+                                    .font(Theme.Fonts.caption)
+                                    .foregroundStyle(offset == 0 && session.status == .working ? Theme.Colors.statusWorking
+                                                                                               : Theme.Colors.textTertiary)
+                                    .frame(width: Theme.Size.agentsToolIconWidth)
+                                    .accessibilityHidden(true)
+                                Text(tool)
+                                    .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                                    .foregroundStyle(Theme.Colors.textSecondary)
+                                    .fixedSize()
+                                Text(item.detail ?? "")
+                                    .font(Theme.Fonts.mono(Theme.FontSize.small))
+                                    .foregroundStyle(Theme.Colors.agentsCommandText)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            } else {
+                                Text(item.text)
+                                    .font(Theme.Fonts.small)
+                                    .foregroundStyle(Theme.Colors.textSecondary)
+                                    .lineLimit(1)
+                                    .truncationMode(.middle)
+                            }
                         }
+                        .transition(.move(edge: .top).combined(with: .opacity))
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("\(item.time.formatted(date: .omitted, time: .shortened)), \(item.text)")
                     }
                 }
+                .animation(Theme.Motion.switchAnimation, value: items.first?.id)
             }
         }
     }

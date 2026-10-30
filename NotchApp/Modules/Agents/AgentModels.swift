@@ -107,6 +107,25 @@ struct AgentActivity: Identifiable, Equatable, Sendable {
     let id: UUID
     let time: Date
     let text: String
+    /// Set for tool calls: the tool ("Bash", "Edit") and what it ran or touched.
+    var tool: String?
+    var detail: String?
+}
+
+/// A turn that ended while the Agents page wasn't on screen, for the "while you were away"
+/// summary.
+struct FinishedTask: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let sessionID: String
+    let sessionName: String
+    /// "Done · 3 files", or the error.
+    let summary: String
+    let failed: Bool
+    let finishedAt: Date
+    /// From the prompt to the end of the turn.
+    let duration: TimeInterval?
+    /// The start of Claude's final reply (from the transcript).
+    var message: String?
 }
 
 /// A session's gauges. The status line (terminal `claude` only) reports context %, limits and
@@ -161,6 +180,8 @@ struct AgentSession: Identifiable, Equatable, Sendable {
     var usage: AgentUsage
     /// Files edited/written since the last prompt ("Done · 3 files").
     var filesTouched: Set<String> = []
+    /// When the current (or last) turn's prompt was submitted.
+    var turnStartedAt: Date?
     /// Claude's process (or its hook shell), to notice sessions that died without SessionEnd.
     var processID: Int32?
 

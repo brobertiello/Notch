@@ -35,6 +35,7 @@ final class NotchWindowController {
     private var isTrackingMenu = false
     private var menuObservers: [NSObjectProtocol] = []
     private var dragCollapseTask: Task<Void, Never>?
+    private var swipeTracker = SwipeTracker()
     /// Drag pasteboard change count at the last outside mouse-down (see installCloseTriggers).
     private var dragCountAtMouseDown: Int?
     private var escapeHotKey: HotKeyCenter.Token?
@@ -75,6 +76,7 @@ final class NotchWindowController {
             close()
         }
         container.onMouseEntered = { [weak self] in self?.mouseEntered() }
+        container.onScroll = { [weak self] in self?.scrolled($0) ?? false }
         container.onMouseExited = { [weak self] in self?.mouseExited() }
         menuObservers = [
             NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
@@ -300,6 +302,19 @@ final class NotchWindowController {
                 model.select(order[index])
             }
         }
+        // Page shortcuts, for the Web page while it's showing.
+        let command = HotKeyCenter.Modifier.command, shift = HotKeyCenter.Modifier.shift
+        let pageKeys: [(UInt32, UInt32, PageCommand)] = [
+            (HotKeyCenter.Key.f, command, .find), (HotKeyCenter.Key.g, command, .findNext),
+            (HotKeyCenter.Key.g, command | shift, .findPrevious), (HotKeyCenter.Key.equal, command, .zoomIn),
+            (HotKeyCenter.Key.minus, command, .zoomOut), (HotKeyCenter.Key.zero, command, .actualSize),
+        ]
+        for (key, modifiers, pageCommand) in pageKeys {
+            registerHotKey(key, modifiers) { [weak self] in
+                guard self?.model.selectedTab == .web else { return }
+                NotificationCenter.default.post(name: NotchCommands.page, object: pageCommand)
+            }
+        }
     }
 
     private func registerEscape() {
@@ -357,6 +372,7 @@ final class NotchWindowController {
         return updateDropZone(info)
     }
 
+
     private func dragUpdated(_ info: NSDraggingInfo) -> NSDragOperation {
         guard info.draggingSource == nil, dropHandler != nil, Self.hasFiles(info) else { return [] }
         switch model.mode {
@@ -376,7 +392,10 @@ final class NotchWindowController {
     private func updateDropZone(_ info: NSDraggingInfo) -> NSDragOperation {
         let point = container.convert(info.draggingLocation, from: nil)
         let zone: DropZone = point.x < container.bounds.midX ? .keepOnShelf : .airDrop
-        if model.dragZone != zone { model.dragZone = zone }
+        if model.dragZone != zone {
+            model.dragZone = zone
+            tick()
+        }
         return .copy
     }
 
@@ -474,6 +493,34 @@ final class NotchWindowController {
             || info.draggingPasteboard.canReadObject(forClasses: [NSFilePromiseReceiver.self], options: nil)
     }
 
+    // MARK: Swipes
+
+    /// Two-finger swipes the page didn't scroll: down opens, up closes, left/right go to the
+    /// closed notch's activity. Returns true when the event was used.
+    private func scrolled(_ event: NSEvent) -> Bool {
+        guard settings.trackpadSwipes, !isHidden else { return false }
+        guard let direction = swipeTracker.feed(event) else { return model.mode != .expanded && event.hasPreciseScrollingDeltas }
+        var acted = false
+        switch (model.mode, direction) {
+        case (.closed, .down), (.peek, .down):
+            open()
+            acted = true
+        case (.peek, .up), (.expanded, .up):
+            close()
+            acted = true
+        case (.closed, .left), (.closed, .right), (.peek, .left), (.peek, .right):
+            acted = activityCenter.current?.onSwipe?(direction) ?? false
+        default:
+            break
+        }
+        if acted { tick() }
+        return acted || model.mode != .expanded
+    }
+
+    private func tick() {
+        if settings.hapticFeedback { Haptics.tick() }
+    }
+
     // MARK: Hover
 
     /// Hovering the closed notch shows the peek after a short intent delay (so sweeping the
@@ -561,6 +608,12 @@ final class NotchContainerView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) { onMouseEntered?() }
+
+    /// Scrolls nothing inside the panel took (SwiftUI scroll views and the web view keep theirs).
+    var onScroll: ((NSEvent) -> Bool)?
+    override func scrollWheel(with event: NSEvent) {
+        if onScroll?(event) != true { super.scrollWheel(with: event) }
+    }
     override func mouseExited(with event: NSEvent) { onMouseExited?() }
 
     // MARK: File drops (forwarded to the controller)

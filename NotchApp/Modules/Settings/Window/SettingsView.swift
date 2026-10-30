@@ -82,7 +82,7 @@ struct SettingsView: View {
         } else if let shelf = module as? ShelfModule {
             ShelfSettingsPane(module: shelf)
         } else if let tools = module as? ToolsModule {
-            ToolsSettingsPane(clipboard: tools.clipboard)
+            ToolsSettingsPane(clipboard: tools.clipboard, todos: tools.todos)
         } else if let web = module as? WebModule {
             WebSettingsPane(browser: web.browser)
         } else if let agents = module as? AgentsModule {

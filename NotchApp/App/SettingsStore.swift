@@ -17,6 +17,8 @@ final class SettingsStore {
         static let hiddenHomeCards = "hiddenHomeCards"
         static let toggleShortcut = "toggleShortcut"
         static let notchCalibration = "notchCalibration"
+        static let trackpadSwipes = "trackpadSwipes"
+        static let hapticFeedback = "hapticFeedback"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -34,6 +36,14 @@ final class SettingsStore {
     }
     var showOnExternalDisplays: Bool {
         didSet { defaults.set(showOnExternalDisplays, forKey: Key.showOnExternalDisplays) }
+    }
+    /// Two fingers down over the notch open it, up close it, left/right act on the activity.
+    var trackpadSwipes: Bool {
+        didSet { defaults.set(trackpadSwipes, forKey: Key.trackpadSwipes) }
+    }
+    /// A trackpad tap when a swipe acts or a dragged file reaches a drop zone.
+    var hapticFeedback: Bool {
+        didSet { defaults.set(hapticFeedback, forKey: Key.hapticFeedback) }
     }
     /// Mirrors `SMAppService.mainApp`; the system is the source of truth.
     private(set) var launchAtLogin: Bool
@@ -65,6 +75,8 @@ final class SettingsStore {
         openOnHover = defaults.object(forKey: Key.openOnHover) as? Bool ?? false
         hideOverFullScreen = defaults.object(forKey: Key.hideOverFullScreen) as? Bool ?? true
         showOnExternalDisplays = defaults.object(forKey: Key.showOnExternalDisplays) as? Bool ?? false
+        trackpadSwipes = defaults.object(forKey: Key.trackpadSwipes) as? Bool ?? true
+        hapticFeedback = defaults.object(forKey: Key.hapticFeedback) as? Bool ?? true
         tabOrder = (defaults.stringArray(forKey: Key.tabOrder) ?? []).compactMap(ModuleID.init(rawValue:))
         hiddenHomeCards = Set((defaults.stringArray(forKey: Key.hiddenHomeCards) ?? []).compactMap(ModuleID.init(rawValue:)))
         toggleShortcut = defaults.string(forKey: Key.toggleShortcut).flatMap(ToggleShortcut.init(rawValue:)) ?? .fnSpace

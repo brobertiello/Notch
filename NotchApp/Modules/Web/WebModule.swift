@@ -11,7 +11,11 @@ final class WebModule: NotchModule {
     let summary = "Persistent mini browser"
     let tabSide = TabSide.right
 
-    let browser = WebBrowser()
+    let browser: WebBrowser
+
+    init(inApp: InAppPlayback) {
+        browser = WebBrowser(playback: inApp)
+    }
 
     func start() {}
 

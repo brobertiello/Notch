@@ -7,6 +7,8 @@ struct ClipboardPanel: View {
     let history: ClipboardHistory
     /// Global shortcut label for this page ("Fn V").
     let shortcut: String
+    /// "Clear" asks once more ("Clear all?") before wiping the history.
+    @State private var confirmingClear = false
 
     var body: some View {
         Card {
@@ -49,6 +51,27 @@ struct ClipboardPanel: View {
                     .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.textTertiary)
                     .accessibilityLabel("Shortcut \(shortcut)")
+            }
+            if !history.items.isEmpty {
+                Button(confirmingClear ? "Clear all?" : "Clear") {
+                    if confirmingClear {
+                        history.clear()
+                        confirmingClear = false
+                    } else {
+                        confirmingClear = true
+                    }
+                }
+                .buttonStyle(ToolsPlainButtonStyle())
+                .font(Theme.Fonts.caption.weight(confirmingClear ? .semibold : .regular))
+                .foregroundStyle(confirmingClear ? Theme.Colors.statusNeedsYou : Theme.Colors.textSecondary)
+                .help("Remove every item from the clipboard history")
+                .accessibilityLabel(confirmingClear ? "Confirm clearing clipboard history" : "Clear clipboard history")
+                .task(id: confirmingClear) {
+                    // The second click has to come soon; otherwise it's back to plain "Clear".
+                    guard confirmingClear else { return }
+                    try? await Task.sleep(for: .seconds(Theme.Motion.confirmWindow))
+                    confirmingClear = false
+                }
             }
             Button(history.isPaused ? "Resume" : "Pause") { history.isPaused.toggle() }
                 .buttonStyle(ToolsPlainButtonStyle())

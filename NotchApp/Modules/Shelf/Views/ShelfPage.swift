@@ -47,7 +47,7 @@ struct ShelfPage: View {
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.Colors.textTertiary)
             Spacer(minLength: Theme.Spacing.md)
-            Text("Drop files here · drag out to use")
+            Text("Drop files here · drag out to use · right-click for more")
                 .font(Theme.Fonts.small)
                 .foregroundStyle(Theme.Colors.textTertiary)
         }
@@ -75,6 +75,10 @@ struct ShelfPage: View {
         HStack(spacing: Theme.Spacing.md) {
             Button { store.airDropAll() } label: { ShelfAirDropLabel() }
                 .buttonStyle(ShelfButtonStyle())
+            Button("Zip all") { store.zip(store.items) }
+                .buttonStyle(ShelfButtonStyle(background: Theme.Colors.surface, foreground: Theme.Colors.textSecondary))
+                .disabled(store.items.count < 2)
+                .help("Compress every item into one ZIP on the Shelf")
             Button("Clear shelf") { store.clear() }
                 .buttonStyle(ShelfButtonStyle(background: Theme.Colors.surface, foreground: Theme.Colors.textSecondary))
             if let message = store.message {

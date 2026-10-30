@@ -19,6 +19,9 @@ struct AgentsHomeCard: View {
                     if let request = store.pending.first {
                         AgentsHomePendingRow(request: request, store: store)
                             .padding(.bottom, Theme.Spacing.xs)
+                    } else if !store.finishedWhileAway.isEmpty {
+                        AgentsHomeAwayRow(store: store)
+                            .padding(.bottom, Theme.Spacing.xs)
                     }
                     TimelineView(.everyMinute) { context in
                         VStack(spacing: 0) {
@@ -60,7 +63,9 @@ struct AgentsHomeCard: View {
     /// Three most recent sessions; with a request pending, two besides the one asking (as in the
     /// prototype), so the card keeps its 200 pt height.
     private var listedSessions: [AgentSession] {
-        guard let request = store.pending.first else { return Array(store.sessions.prefix(3)) }
+        guard let request = store.pending.first else {
+            return Array(store.sessions.prefix(store.finishedWhileAway.isEmpty ? 3 : 2))
+        }
         return Array(store.sessions.filter { $0.id != request.sessionID }.prefix(2))
     }
 }
@@ -106,6 +111,39 @@ private struct AgentsHomePendingRow: View {
         .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Colors.accentTintBg))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Permission request")
+    }
+}
+
+/// "✓ 2 finished while you were away · api, web — Done · 3 files".
+private struct AgentsHomeAwayRow: View {
+    let store: AgentStore
+
+    var body: some View {
+        let tasks = store.finishedWhileAway
+        let names = tasks.map(\.sessionName).joined(separator: ", ")
+        HStack(spacing: Theme.Spacing.md) {
+            AgentStatusDot(status: tasks.contains(where: \.failed) ? .failed : .done)
+            Text("\(Text("\(tasks.count) finished while you were away").fontWeight(.semibold))\(Text(" · \(names)").foregroundStyle(Theme.Colors.textTertiary))")
+                .font(Theme.Fonts.small)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Show") { NotchCommands.open(.agents) }
+                .buttonStyle(AgentsButtonStyle(fill: Theme.Colors.track, font: Theme.Fonts.small,
+                                               paddingV: Theme.Size.agentsHomeButtonPaddingV,
+                                               paddingH: Theme.Spacing.md, radius: Theme.Radius.control))
+                .fixedSize()
+            Button { store.dismissFinished() } label: { Image(systemName: "xmark") }
+                .buttonStyle(.plain)
+                .font(Theme.Fonts.caption.weight(.semibold))
+                .foregroundStyle(Theme.Colors.textTertiary)
+                .accessibilityLabel("Dismiss")
+        }
+        .padding(.vertical, Theme.Size.rowPaddingV)
+        .padding(.horizontal, Theme.Spacing.md)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Colors.agentsRowBg))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Finished while you were away")
     }
 }
 
