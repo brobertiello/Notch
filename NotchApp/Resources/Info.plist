@@ -31,6 +31,8 @@
 	</dict>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>Notch controls Spotify and Music to show what's playing and to play, pause and skip.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Notch shows your AirPods' battery levels when they connect.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Notch shows your next calendar event on the Home page.</string>
 	<key>NSCameraUsageDescription</key>

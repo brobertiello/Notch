@@ -52,4 +52,8 @@ final class ShelfModule: NotchModule, FileDropHandling {
         store.add(urls)
         store.flash("AirDrop isn't available — kept on the Shelf")
     }
+
+    func zip(_ urls: [URL]) { store.zipFiles(urls) }
+
+    func convert(_ urls: [URL], to zone: DropZone) { store.convertFiles(urls, to: zone) }
 }

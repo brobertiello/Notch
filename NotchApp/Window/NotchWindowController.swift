@@ -41,6 +41,9 @@ final class NotchWindowController {
     private var menuObservers: [NSObjectProtocol] = []
     private var dragCollapseTask: Task<Void, Never>?
     private var swipeTracker = SwipeTracker()
+    /// Set when a swipe closed the panel: the pointer is still over the notch, and it mustn't
+    /// fall back to the hover peek until it leaves.
+    private var suppressHoverPeek = false
     /// Drag pasteboard change count at the last outside mouse-down (see installCloseTriggers).
     private var dragCountAtMouseDown: Int?
     private var escapeHotKey: HotKeyCenter.Token?
@@ -401,6 +404,7 @@ final class NotchWindowController {
         guard info.draggingSource == nil, dropHandler != nil, Self.hasFiles(info) else { return [] }
         dragCollapseTask?.cancel()
         hoverCloseTask?.cancel()
+        model.dragZones = DropZone.zones(for: Self.fileURLs(in: info), hasPromises: !Self.filePromises(in: info).isEmpty)
         switch model.mode {
         case .expanded:
             return .copy
@@ -428,10 +432,11 @@ final class NotchWindowController {
         return updateDropZone(info)
     }
 
-    /// Left half keeps the files, right half AirDrops them (the window is centered on the notch).
+    /// The zones split the shape's width evenly, left to right (the window is centered on the notch).
     private func updateDropZone(_ info: NSDraggingInfo) -> NSDragOperation {
         let point = container.convert(info.draggingLocation, from: nil)
-        let zone: DropZone = point.x < container.bounds.midX ? .keepOnShelf : .airDrop
+        let width = NotchLayout.shapeSize(mode: .dragTarget, notchSize: model.geometry.notchSize, activityWidth: nil).width
+        let zone = DropZone.zone(atX: point.x - (container.bounds.midX - width / 2), width: width, in: model.dragZones) ?? .keepOnShelf
         if model.dragZone != zone {
             model.dragZone = zone
             tick()
@@ -471,6 +476,8 @@ final class NotchWindowController {
             switch zone {
             case .keepOnShelf: handler?.keep(files, moving: staged)
             case .airDrop: handler?.airDrop(files)
+            case .zip: handler?.zip(files)
+            case .toJPEG, .compressVideo: handler?.convert(files, to: zone)
             }
         }
         deliver(urls, false)
@@ -500,6 +507,7 @@ final class NotchWindowController {
     /// Shows the drag target as if a file drag were over `zone` (nil = end), for screenshots.
     func debugShowDragTarget(_ zone: DropZone?) {
         guard let zone else { return endDragTarget() }
+        model.dragZones = [.keepOnShelf, .airDrop, .zip, .toJPEG]
         if model.mode != .dragTarget { apply(mode: .dragTarget, activity: activityCenter.current, animated: true) }
         model.dragZone = zone
     }
@@ -535,8 +543,8 @@ final class NotchWindowController {
 
     // MARK: Swipes
 
-    /// Two-finger swipes the page didn't scroll: down opens, up closes, left/right go to the
-    /// closed notch's activity. Returns true when the event was used.
+    /// Two-finger swipes the page didn't scroll: down opens, up closes (over the tab bar when the
+    /// panel is open), left/right go to the closed notch's activity. Returns true when the event was used.
     private func scrolled(_ event: NSEvent) -> Bool {
         guard settings.trackpadSwipes, !isHidden else { return false }
         guard let direction = swipeTracker.feed(event) else { return model.mode != .expanded && event.hasPreciseScrollingDeltas }
@@ -545,8 +553,11 @@ final class NotchWindowController {
         case (.closed, .down), (.peek, .down):
             open()
             acted = true
-        case (.peek, .up), (.expanded, .up):
-            close()
+        case (.peek, .up):
+            closeBySwipe()
+            acted = true
+        case (.expanded, .up) where isOverTabBar(event):
+            closeBySwipe()
             acted = true
         case (.closed, .left), (.closed, .right), (.peek, .left), (.peek, .right):
             acted = activityCenter.current?.onSwipe?(direction) ?? false
@@ -561,13 +572,24 @@ final class NotchWindowController {
         if settings.hapticFeedback { Haptics.tick() }
     }
 
+    private func closeBySwipe() {
+        suppressHoverPeek = true
+        close()
+    }
+
+    /// The top row of the open panel (tabs and the gear); the shape's top is the canvas's top.
+    private func isOverTabBar(_ event: NSEvent) -> Bool {
+        let point = container.convert(event.locationInWindow, from: nil)
+        return point.y >= container.bounds.maxY - Theme.Size.headerHeight
+    }
+
     // MARK: Hover
 
     /// Hovering the closed notch shows the peek after a short intent delay (so sweeping the
     /// mouse across the menu bar doesn't trigger it), or the full panel with "Open on hover".
     private func mouseEntered() {
         hoverCloseTask?.cancel()
-        guard model.mode == .closed else { return }
+        guard model.mode == .closed, !suppressHoverPeek else { return }
         hoverCloseTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Theme.Motion.peekDelay))
             guard let self, !Task.isCancelled, model.mode == .closed else { return }
@@ -584,6 +606,7 @@ final class NotchWindowController {
     /// by clicking stays until a click outside or Esc.
     private func mouseExited() {
         hoverCloseTask?.cancel()
+        suppressHoverPeek = false
         // Never collapse under someone who is typing, or using a menu.
         guard !panel.wantsKeyForTextInput, !isTrackingMenu else { return }
         let collapses = model.mode == .peek || (model.mode == .expanded && settings.openOnHover)

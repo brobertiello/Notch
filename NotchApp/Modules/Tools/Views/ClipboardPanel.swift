@@ -1,10 +1,11 @@
 import AppKit
 import SwiftUI
 
-/// Tools page Clipboard column (SPEC §2.2): recent items, newest first. Click copies (the row
-/// flashes "Copied"), ⌥-click pastes into the front app.
+/// Tools page Clipboard column (SPEC §2.2): a search field, pinned snippets, then recent items,
+/// newest first. Click copies (the row flashes "Copied"), ⌥-click pastes into the front app,
+/// ⇧ with either drops the formatting.
 struct ClipboardPanel: View {
-    let history: ClipboardHistory
+    @Bindable var history: ClipboardHistory
     /// Global shortcut label for this page ("Fn V").
     let shortcut: String
     /// The row the arrow keys are on (the list is active).
@@ -17,23 +18,29 @@ struct ClipboardPanel: View {
         Card {
             VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
                 header
-                if history.items.isEmpty {
-                    Text(history.isPaused ? "History is paused" : "Copy something — it shows up here")
+                if !history.items.isEmpty { searchField }
+                let visible = history.visibleItems
+                if visible.isEmpty {
+                    Text(history.items.isEmpty ? (history.isPaused ? "History is paused" : "Copy something — it shows up here")
+                                               : "Nothing matches “\(history.query)”")
                         .font(Theme.Fonts.small)
                         .foregroundStyle(Theme.Colors.textTertiary)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
-                        LazyVStack(spacing: Theme.Spacing.sm) {
-                            ForEach(history.items) { item in
+                        LazyVStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+                            let hasPinned = visible.first?.isPinned == true
+                            ForEach(Array(visible.enumerated()), id: \.element.id) { index, item in
+                                if hasPinned, index == 0 { sectionTitle("PINNED") }
+                                if hasPinned, !item.isPinned, index > 0, visible[index - 1].isPinned { sectionTitle("RECENT") }
                                 ClipboardRow(item: item, history: history, isFocused: item.id == focusedID)
                             }
                         }
                     }
                     .frame(maxHeight: .infinity)
                 }
-                Text(showsHints ? "↑↓ select · ⏎ copy · ⌥⏎ paste · ⌫ remove" : "Click to copy · ⌥-click to paste")
+                Text(showsHints ? "↑↓ select · ⏎ copy · ⌥⏎ paste · P pin · ⌫ remove" : "Click to copy · ⌥-click to paste · ⇧ plain text")
                     .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.textTertiary)
                     .lineLimit(1)
@@ -41,6 +48,39 @@ struct ClipboardPanel: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Clipboard history")
+    }
+
+    private var searchField: some View {
+        HStack(spacing: Theme.Spacing.xs) {
+            Image(systemName: "magnifyingglass")
+                .font(Theme.Fonts.caption)
+                .foregroundStyle(Theme.Colors.textTertiary)
+                .accessibilityHidden(true)
+            TextField("Search clipboard", text: $history.query,
+                      prompt: Text("Search").foregroundStyle(Theme.Colors.textTertiary))
+                .textFieldStyle(.plain)
+                .font(Theme.Fonts.small)
+                .foregroundStyle(Theme.Colors.textPrimary)
+                .accessibilityLabel("Search clipboard history")
+            if !history.query.isEmpty {
+                Button { history.query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(ToolsPlainButtonStyle())
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                    .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.horizontal, Theme.Spacing.md)
+        .frame(height: Theme.Size.todoInputHeight)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.Colors.input))
+    }
+
+    private func sectionTitle(_ title: String) -> some View {
+        Text(title)
+            .font(Theme.Fonts.ui(Theme.FontSize.micro, weight: .semibold))
+            .tracking(Theme.Size.agentsCaptionTracking)
+            .foregroundStyle(Theme.Colors.textTertiary)
+            .padding(.horizontal, Theme.Spacing.xs)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private var header: some View {
@@ -55,7 +95,7 @@ struct ClipboardPanel: View {
                     .foregroundStyle(Theme.Colors.textTertiary)
                     .accessibilityLabel("Shortcut \(shortcut)")
             }
-            if !history.items.isEmpty {
+            if history.items.contains(where: { !$0.isPinned }) {
                 Button(confirmingClear ? "Clear all?" : "Clear") {
                     if confirmingClear {
                         history.clear()
@@ -67,7 +107,7 @@ struct ClipboardPanel: View {
                 .buttonStyle(ToolsPlainButtonStyle())
                 .font(Theme.Fonts.caption.weight(confirmingClear ? .semibold : .regular))
                 .foregroundStyle(confirmingClear ? Theme.Colors.statusNeedsYou : Theme.Colors.textSecondary)
-                .help("Remove every item from the clipboard history")
+                .help("Remove every item from the clipboard history except pinned ones")
                 .accessibilityLabel(confirmingClear ? "Confirm clearing clipboard history" : "Clear clipboard history")
                 .task(id: confirmingClear) {
                     // The second click has to come soon; otherwise it's back to plain "Clear".
@@ -99,10 +139,12 @@ private struct ClipboardRow: View {
     var body: some View {
         let isCopied = history.copiedItemID == item.id
         Button {
-            if NSEvent.modifierFlags.contains(.option) {
-                history.paste(item)
+            let flags = NSEvent.modifierFlags
+            let plain = flags.contains(.shift)
+            if flags.contains(.option) {
+                history.paste(item, plain: plain)
             } else {
-                history.copy(item)
+                history.copy(item, plain: plain)
             }
         } label: {
             HStack(spacing: Theme.Size.clipboardItemGap) {
@@ -113,6 +155,12 @@ private struct ClipboardRow: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if item.isPinned, !isCopied {
+                    Image(systemName: "pin.fill")
+                        .font(Theme.Fonts.ui(Theme.FontSize.micro))
+                        .foregroundStyle(Theme.Colors.accent)
+                        .accessibilityHidden(true)
+                }
                 Text(isCopied ? "Copied" : tag)
                     .font(Theme.Fonts.ui(Theme.FontSize.micro))
                     .foregroundStyle(isCopied ? Theme.Colors.statusDone : Theme.Colors.textTertiary)
@@ -127,15 +175,21 @@ private struct ClipboardRow: View {
         }
         .buttonStyle(ToolsPlainButtonStyle())
         .help(String(item.text.prefix(Self.previewLimit)))
-        .accessibilityLabel("\(kindName), \(preview)")
+        .accessibilityLabel("\(item.isPinned ? "Pinned " : "")\(kindName), \(preview)")
         .accessibilityValue(isCopied ? "Copied" : (item.sourceApp.map { "from \($0)" } ?? ""))
         .accessibilityHint("Copies it. Option-click pastes into the front app.")
         .accessibilityAction(named: "Paste") { history.paste(item) }
+        .accessibilityAction(named: item.isPinned ? "Unpin" : "Pin") { history.togglePin(item.id) }
         .accessibilityAction(named: "Delete") { history.remove(item.id) }
         .contextMenu {
             Button("Copy") { history.copy(item) }
             Button("Paste") { history.paste(item) }
+            if item.richText != nil {
+                Button("Copy as Plain Text") { history.copy(item, plain: true) }
+                Button("Paste as Plain Text") { history.paste(item, plain: true) }
+            }
             Divider()
+            Button(item.isPinned ? "Unpin" : "Pin") { history.togglePin(item.id) }
             Button("Delete") { history.remove(item.id) }
         }
     }

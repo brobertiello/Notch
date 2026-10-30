@@ -6,7 +6,7 @@ import os
 /// (`scripts/notch-debug.swift <command>`), e.g. to screenshot states without clicking.
 ///
 /// Commands: open, close, toggle, peek, tab:<moduleID>, enable:<moduleID>, disable:<moduleID>,
-/// simulate:<0-3> (LiveActivity.Kind raw value), clear,
+/// agent:<session id> (select on the Agents page), simulate:<0-6> (LiveActivity.Kind raw value), clear,
 /// media:<toggle|next|previous|spotify|music|upnext|play-upnext-1…3>,
 /// shelf:add:<path>, shelf:clear, dragtarget:<keep|airdrop|end>,
 /// pomodoro:<toggle|reset|short|long|focus>, todo:add:<text>,
@@ -57,6 +57,7 @@ final class DebugControl {
         case "toggle": screenManager.toggle()
         case "peek": screenManager.activeController?.peek()
         case "tab": ModuleID(rawValue: argument).map { screenManager.activeController?.open(tab: $0) }
+        case "agent": (registry.module(.agents) as? AgentsModule)?.store.selectedSessionID = argument
         case "enable": ModuleID(rawValue: argument).map { registry.setEnabled($0, true) }
         case "disable": ModuleID(rawValue: argument).map { registry.setEnabled($0, false) }
         case "simulate": Int(argument).flatMap(LiveActivity.Kind.init(rawValue:)).map(debugActivities.simulate)
@@ -260,7 +261,13 @@ final class DebugControl {
             settings.notchCalibration = settings.notchCalibration.clamped()
             Logger.app.notice("notch: \(String(describing: settings.notchCalibration), privacy: .public) rect=\(String(describing: screenManager.activeController?.panel.frame), privacy: .public)")
         case "dragtarget":
-            let zone: DropZone? = argument == "keep" ? .keepOnShelf : argument == "airdrop" ? .airDrop : nil
+            let zone: DropZone? = switch argument {
+            case "keep": .keepOnShelf
+            case "airdrop": .airDrop
+            case "zip": .zip
+            case "jpeg": .toJPEG
+            default: nil
+            }
             screenManager.activeController?.debugShowDragTarget(zone)
         default: Logger.app.error("Unknown debug command: \(command)")
         }

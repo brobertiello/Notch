@@ -223,6 +223,29 @@ final class ShelfStore {
         }
     }
 
+    /// Dropped on the notch's Zip zone: one archive of the files, wherever they are.
+    func zipFiles(_ urls: [URL]) {
+        guard !urls.isEmpty else { return }
+        let name = urls.count == 1 ? urls[0].lastPathComponent : "Archive"
+        run("Zipping \(urls.count == 1 ? urls[0].lastPathComponent : "\(urls.count) files")…", items: []) {
+            try ShelfConversions.zip(urls, name: name)
+        }
+    }
+
+    /// Dropped on the To JPEG / Compress zone: each file converted, results on the Shelf.
+    func convertFiles(_ urls: [URL], to zone: DropZone) {
+        for url in urls {
+            switch zone {
+            case .toJPEG:
+                run("Converting \(url.lastPathComponent) to JPEG…", items: []) { try ShelfConversions.convertImage(url, to: .jpeg) }
+            case .compressVideo:
+                run("Compressing \(url.lastPathComponent)…", items: []) { try await ShelfConversions.compressVideo(url, preset: .h264720) }
+            default:
+                break
+            }
+        }
+    }
+
     /// Runs one action off the main actor and puts its result on the Shelf.
     private func run(_ status: String, items selection: [ShelfItem], work: @escaping @Sendable () async throws -> URL) {
         guard isStarted else { return }

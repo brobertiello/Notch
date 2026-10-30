@@ -33,6 +33,8 @@ final class MediaController {
     /// Recently played (every player), newest first, without the current track.
     private(set) var recentlyPlayed: [PlayedTrack] = []
     @ObservationIgnored private let history = MediaHistory()
+    /// Lyrics for the Media page (looked up only while they're showing).
+    @ObservationIgnored let lyrics = LyricsService()
 
     var isPlaying: Bool { nowPlaying?.isPlaying ?? false }
 

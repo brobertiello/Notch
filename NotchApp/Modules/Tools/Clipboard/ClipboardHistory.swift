@@ -19,8 +19,14 @@ struct ClipboardItem: Identifiable, Codable, Equatable, Sendable {
     let imageData: Data?
     /// Looks like a secret (password/token): shown this session, never written to disk.
     var isSensitive = false
+    /// Pinned snippets stay at the top, aren't evicted and survive Clear.
+    var isPinned = false
+    /// The formatted (RTF) version of copied text, restored unless pasting as plain text. Like
+    /// images, stored in its own file rather than in `clipboard.json`.
+    var richText: Data?
 
-    init(id: UUID, kind: Kind, text: String, sourceApp: String?, copiedAt: Date, imageData: Data?, isSensitive: Bool = false) {
+    init(id: UUID, kind: Kind, text: String, sourceApp: String?, copiedAt: Date, imageData: Data?, isSensitive: Bool = false,
+         isPinned: Bool = false, richText: Data? = nil) {
         self.id = id
         self.kind = kind
         self.text = text
@@ -28,15 +34,18 @@ struct ClipboardItem: Identifiable, Codable, Equatable, Sendable {
         self.copiedAt = copiedAt
         self.imageData = imageData
         self.isSensitive = isSensitive
+        self.isPinned = isPinned
+        self.richText = richText
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, text, sourceApp, copiedAt }
+    private enum CodingKeys: String, CodingKey { case id, kind, text, sourceApp, copiedAt, pinned }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(UUID.self, forKey: .id), kind: try c.decode(Kind.self, forKey: .kind),
                   text: try c.decode(String.self, forKey: .text), sourceApp: try c.decodeIfPresent(String.self, forKey: .sourceApp),
-                  copiedAt: try c.decode(Date.self, forKey: .copiedAt), imageData: nil)
+                  copiedAt: try c.decode(Date.self, forKey: .copiedAt), imageData: nil,
+                  isPinned: try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false)
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -46,7 +55,11 @@ struct ClipboardItem: Identifiable, Codable, Equatable, Sendable {
         try c.encode(text, forKey: .text)
         try c.encodeIfPresent(sourceApp, forKey: .sourceApp)
         try c.encode(copiedAt, forKey: .copiedAt)
+        if isPinned { try c.encode(true, forKey: .pinned) }
     }
+
+    /// The same content (text and image), wherever it was copied from.
+    func sameContent(as other: ClipboardItem) -> Bool { text == other.text && imageData == other.imageData }
 }
 
 /// Clipboard history. Polls `NSPasteboard.general.changeCount` every 0.5 s while running (the
@@ -66,6 +79,13 @@ final class ClipboardHistory {
         }
     }
     private static let pausedKey = "clipboardPaused"
+    /// Settings › Tools: paste everything as plain text (formatting is dropped).
+    static let plainTextKey = "clipboardPlainText"
+    /// The panel's search field; filters `visibleItems`.
+    var query = ""
+
+    /// Pinned first, then the rest, filtered by `query` (text or source app).
+    var visibleItems: [ClipboardItem] { Self.visible(items, query: query) }
 
     /// Called after ⌥-click paste so the panel can get out of the way.
     @ObservationIgnored var onPasted: (() -> Void)?
@@ -76,6 +96,8 @@ final class ClipboardHistory {
     static let autoClearWindow: TimeInterval = 180
     /// Larger images are skipped (memory, disk).
     nonisolated static let maxImageBytes = 25 * 1024 * 1024
+    /// Larger formatted text keeps only its plain version.
+    nonisolated static let maxRichTextBytes = 1024 * 1024
 
     @ObservationIgnored private let pasteboard: NSPasteboard
     @ObservationIgnored private let fileURL: URL
@@ -155,6 +177,7 @@ final class ClipboardHistory {
     private func insert(_ item: ClipboardItem) {
         items = Self.inserting(item, into: items, limit: Self.limit)
         if let data = item.imageData { writeImage(data, for: item.id) }
+        if let rtf = item.richText, !item.isSensitive { writeRichText(rtf, for: item.id) }
         save()
     }
 
@@ -168,9 +191,11 @@ final class ClipboardHistory {
                                  sourceApp: sourceName, copiedAt: date, imageData: nil)
         }
         if let string = pasteboard.string(forType: .string), !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return ClipboardItem(id: UUID(), kind: kind(of: string, sourceBundleID: sourceBundleID), text: string,
+            let kind = kind(of: string, sourceBundleID: sourceBundleID)
+            let rtf = kind == .link ? nil : pasteboard.data(forType: .rtf).flatMap { $0.count <= maxRichTextBytes ? $0 : nil }
+            return ClipboardItem(id: UUID(), kind: kind, text: string,
                                  sourceApp: sourceName, copiedAt: date, imageData: nil,
-                                 isSensitive: looksLikeSecret(string))
+                                 isSensitive: looksLikeSecret(string), richText: rtf)
         }
         // Some apps copy a link only as a URL, without plain text.
         if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL])?.first, !url.isFileURL {
@@ -249,18 +274,40 @@ final class ClipboardHistory {
         return classes >= 3
     }
 
-    /// Newest first; an identical entry moves to the top instead of duplicating; capped.
+    /// Newest first; an identical entry moves to the top instead of duplicating; capped (pinned
+    /// entries don't count toward the cap, and copying a pinned snippet again leaves it as it is).
     nonisolated static func inserting(_ item: ClipboardItem, into items: [ClipboardItem], limit: Int) -> [ClipboardItem] {
+        if items.contains(where: { $0.isPinned && $0.sameContent(as: item) }) { return items }
         // The same text copied from different apps (code in Xcode, text in Notes) is one entry.
-        var result = items.filter { !($0.text == item.text && $0.imageData == item.imageData) }
+        var result = items.filter { !$0.sameContent(as: item) }
         result.insert(item, at: 0)
-        return Array(result.prefix(limit))
+        return capped(result, limit: limit)
+    }
+
+    /// Every pinned entry plus the first `limit` others.
+    nonisolated static func capped(_ items: [ClipboardItem], limit: Int) -> [ClipboardItem] {
+        var unpinned = 0
+        return items.filter { entry in
+            if entry.isPinned { return true }
+            unpinned += 1
+            return unpinned <= limit
+        }
+    }
+
+    /// Pinned first (in their order), then the rest; matching `query` when it isn't blank.
+    nonisolated static func visible(_ items: [ClipboardItem], query: String) -> [ClipboardItem] {
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        let matching = needle.isEmpty ? items : items.filter {
+            $0.text.localizedCaseInsensitiveContains(needle) || ($0.sourceApp?.localizedCaseInsensitiveContains(needle) ?? false)
+        }
+        return matching.filter(\.isPinned) + matching.filter { !$0.isPinned }
     }
 
     // MARK: Actions
 
     /// Puts the item back on the pasteboard (without re-capturing it) and moves it to the top.
-    func copy(_ item: ClipboardItem) {
+    /// Formatted text keeps its formatting unless `plain` (or Settings › Tools says always plain).
+    func copy(_ item: ClipboardItem, plain: Bool = false) {
         // Before start() the saved history isn't loaded; saving now would overwrite it.
         guard isStarted else { return }
         pasteboard.clearContents()
@@ -274,12 +321,15 @@ final class ClipboardHistory {
             pasteboard.setString(item.text, forType: .string)
             if let url = URL(string: item.text) { pasteboard.setString(url.absoluteString, forType: .URL) }
         case .text, .code:
+            let alwaysPlain = UserDefaults.standard.bool(forKey: Self.plainTextKey)
+            if !plain, !alwaysPlain, let rtf = item.richText { pasteboard.setData(rtf, forType: .rtf) }
             pasteboard.setString(item.text, forType: .string)
         }
         lastChangeCount = pasteboard.changeCount // our own write: don't capture it
         if let data = item.imageData { writeImage(data, for: item.id) }
         items = Self.inserting(ClipboardItem(id: item.id, kind: item.kind, text: item.text, sourceApp: item.sourceApp,
-                                             copiedAt: Date(), imageData: item.imageData, isSensitive: item.isSensitive),
+                                             copiedAt: Date(), imageData: item.imageData, isSensitive: item.isSensitive,
+                                             isPinned: item.isPinned, richText: item.richText),
                                into: items, limit: Self.limit)
         save()
         flashCopied(item.id)
@@ -288,11 +338,11 @@ final class ClipboardHistory {
     /// Copies it, then pastes into the frontmost app (⌥-click) by posting ⌘V. Needs
     /// Accessibility permission; returns false (and shows the system prompt) when not granted.
     @discardableResult
-    func paste(_ item: ClipboardItem) -> Bool {
+    func paste(_ item: ClipboardItem, plain: Bool = false) -> Bool {
         // The literal value of kAXTrustedCheckOptionPrompt (the global isn't concurrency-safe in Swift 6).
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         guard AXIsProcessTrustedWithOptions(options) else { return false }
-        copy(item)
+        copy(item, plain: plain)
         onPasted?()
         // Give the panel a moment to close and the pasteboard to settle.
         Task {
@@ -319,10 +369,17 @@ final class ClipboardHistory {
         save()
     }
 
+    /// Removes everything except pinned snippets.
     func clear() {
         guard isStarted else { return }
-        items = []
-        thumbnails = [:]
+        items = items.filter(\.isPinned)
+        thumbnails = thumbnails.filter { id, _ in items.contains { $0.id == id } }
+        save()
+    }
+
+    func togglePin(_ id: UUID) {
+        guard isStarted, let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].isPinned.toggle()
         save()
     }
 
@@ -361,24 +418,29 @@ final class ClipboardHistory {
     // MARK: Persistence
     //
     // `clipboard.json` holds the text entries (secret-looking ones are left out); each image is
-    // written once to `ClipboardImages/<id>.png` when captured. Both are owner-only and excluded
+    // written once to `ClipboardImages/<id>.png` when captured, formatted text to `<id>.rtf`. Both are owner-only and excluded
     // from Time Machine.
 
     private func load() {
         guard let data = try? Data(contentsOf: fileURL),
               let stored = try? JSONDecoder.shelf.decode([ClipboardItem].self, from: data) else { return }
-        items = stored.prefix(Self.limit).compactMap { item in
-            guard item.kind == .image else { return item }
+        items = Self.capped(stored, limit: Self.limit).compactMap { item in
+            guard item.kind == .image else {
+                var item = item
+                item.richText = try? Data(contentsOf: richTextURL(for: item.id))
+                return item
+            }
             guard let image = try? Data(contentsOf: imageURL(for: item.id)) else { return nil }
             return ClipboardItem(id: item.id, kind: item.kind, text: item.text, sourceApp: item.sourceApp,
-                                 copiedAt: item.copiedAt, imageData: image)
+                                 copiedAt: item.copiedAt, imageData: image, isPinned: item.isPinned)
         }
     }
 
     private func save() {
         guard isStarted else { return }
         let persisted = items.filter { !$0.isSensitive }
-        let keep = Set(persisted.filter { $0.kind == .image }.map { imageURL(for: $0.id).lastPathComponent })
+        let keep = Set(persisted.filter { $0.kind == .image }.map { imageURL(for: $0.id).lastPathComponent }
+            + persisted.filter { $0.richText != nil }.map { richTextURL(for: $0.id).lastPathComponent })
         do {
             try Self.makePrivateDirectory(fileURL.deletingLastPathComponent())
             try JSONEncoder.shelf.encode(persisted).write(to: fileURL, options: .atomic)
@@ -395,6 +457,22 @@ final class ClipboardHistory {
 
     private func imageURL(for id: UUID) -> URL {
         imagesDirectory.appendingPathComponent("\(id.uuidString).png")
+    }
+
+    private func richTextURL(for id: UUID) -> URL {
+        imagesDirectory.appendingPathComponent("\(id.uuidString).rtf")
+    }
+
+    private func writeRichText(_ data: Data, for id: UUID) {
+        let url = richTextURL(for: id)
+        guard !FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            try Self.makePrivateDirectory(imagesDirectory)
+            try data.write(to: url, options: .atomic)
+            try Self.protect(url)
+        } catch {
+            Logger.tools.error("Saving formatted clipboard text failed: \(error.localizedDescription)")
+        }
     }
 
     /// Written once per image (at capture), so later saves never rewrite image bytes.

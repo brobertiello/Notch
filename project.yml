@@ -59,6 +59,7 @@ targets:
         NSCalendarsFullAccessUsageDescription: Notch shows your next calendar event on the Home page.
         NSRemindersFullAccessUsageDescription: Notch keeps its to-do list in a Reminders list, so it syncs with your iPhone.
         NSLocationWhenInUseUsageDescription: Notch uses your location for the weather on the Home page.
+        NSBluetoothAlwaysUsageDescription: Notch shows your AirPods' battery levels when they connect.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
     settings:

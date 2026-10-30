@@ -84,6 +84,7 @@ struct ThemeTests {
             "chipText": Theme.Colors.chipText,
             "status.needsYou": Theme.Colors.statusNeedsYou,
             "status.working": Theme.Colors.statusWorking,
+            "status.asked": Theme.Colors.statusAsked,
             "status.done": Theme.Colors.statusDone,
             "status.idle": Theme.Colors.statusIdle,
             "status.idleRing": Theme.Colors.statusIdleRing,
@@ -189,6 +190,7 @@ struct ThemeTests {
         "size.closedWidth.timer": Theme.Size.closedWidthTimer,
         "size.closedWidth.agentDone": Theme.Size.closedWidthAgentDone,
         "size.closedWidth.agentNeedsYou": Theme.Size.closedWidthAgentNeedsYou,
+        "size.closedWidth.notice": Theme.Size.closedWidthNotice,
         "size.closedWidth.dragTarget": Theme.Size.dragTargetWidth,
         "size.dragTargetHeight": Theme.Size.dragTargetHeight,
         "size.peek.width": Theme.Size.peekWidth,
@@ -266,6 +268,9 @@ struct ThemeTests {
         "size.system.sideWidth": Theme.Size.systemSideWidth,
         "size.system.tileLabelWidth": Theme.Size.systemTileLabelWidth,
         "size.system.processValueWidth": Theme.Size.systemProcessValueWidth,
+        "size.notice.peekIcon": Theme.Size.noticePeekIcon,
+        "size.notice.levelWidth": Theme.Size.noticeLevelWidth,
+        "size.notice.levelHeight": Theme.Size.noticeLevelHeight,
         "size.media.artCompact": Theme.Size.mediaArtCompact,
         "size.media.compactPlayerHeight": Theme.Size.mediaCompactPlayerHeight,
         "size.media.largeArtColumn": Theme.Size.mediaLargeArtColumn,
@@ -295,6 +300,13 @@ struct ThemeTests {
         "size.clipboard.thumbnail": Theme.Size.clipboardThumbnail,
         "size.clipboard.thumbnailRadius": Theme.Size.clipboardThumbnailRadius,
         "size.agents.sessionListWidth": Theme.Size.agentsSessionListWidth,
+        "size.agents.railWidth": Theme.Size.agentsRailWidth,
+        "size.agents.laneLabelWidth": Theme.Size.agentsLaneLabelWidth,
+        "size.agents.laneHeight": Theme.Size.agentsLaneHeight,
+        "size.agents.barHeight": Theme.Size.agentsBarHeight,
+        "size.agents.subBarHeight": Theme.Size.agentsSubBarHeight,
+        "size.agents.markerSize": Theme.Size.agentsMarkerSize,
+        "size.agents.toolNameWideWidth": Theme.Size.agentsToolNameWideWidth,
         "size.agents.itemGap": Theme.Size.agentsItemGap,
         "size.agents.sectionRadius": Theme.Size.agentsSectionRadius,
         "size.agents.cardPadding": Theme.Size.agentsCardPadding,
@@ -308,6 +320,7 @@ struct ThemeTests {
         "size.agents.toolNameWidth": Theme.Size.agentsToolNameWidth,
         "size.agents.tookWidth": Theme.Size.agentsTookWidth,
         "size.agents.contextRing": Theme.Size.agentsContextRing,
+        "size.agents.subagentIndent": Theme.Size.agentsSubagentIndent,
         "size.agents.awayIndent": Theme.Size.agentsAwayIndent,
         "size.agents.activityGap": Theme.Size.agentsActivityGap,
         "size.agents.detailsGap": Theme.Size.agentsDetailsGap,
@@ -397,6 +410,10 @@ struct ThemeTests {
         #expect(close(Theme.Motion.collapseDelayHover, collapseDelayHover))
         #expect(close(Theme.Motion.peekDelay, peekDelay))
         #expect(close(Theme.Motion.agentDoneDisplay, agentDoneDisplay))
+        #expect(close(Theme.Motion.deviceNoticeDisplay, try ms("deviceNoticeDisplayMs")))
+        #expect(close(Theme.Motion.alertDisplay, try ms("alertDisplayMs")))
+        #expect(close(Theme.Motion.noticeTick, try ms("noticeTickMs")))
+        #expect(close(Theme.Motion.lyricsTick, try ms("lyricsTickMs")))
         #expect(close(Theme.Motion.agentPulse, agentPulse))
         #expect(close(Theme.Motion.copiedFlash, copiedFlash))
         #expect(close(Theme.Motion.webNoticeDisplay, webNoticeDisplay))

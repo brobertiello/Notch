@@ -4,7 +4,8 @@ import Testing
 @testable import Notch
 
 /// Spec: SPEC §1.1 — closed-notch live activities, priority (highest first):
-/// agent needs permission > agent finished (4 s) > Pomodoro running > now playing.
+/// agent needs permission > meeting > alert > agent finished (4 s) > device (charger, AirPods)
+/// > Pomodoro running > now playing.
 /// "Activities from disabled modules are never shown."
 
 // MARK: - Helpers
@@ -15,6 +16,8 @@ private let t0 = Date(timeIntervalSinceReferenceDate: 800_000_000)
 private func module(for kind: LiveActivity.Kind) -> ModuleID {
     switch kind {
     case .agentNeedsPermission, .agentDone: .agents
+    case .meeting: .home
+    case .alert, .device: .system
     case .timer: .tools
     case .nowPlaying: .media
     }
@@ -25,6 +28,7 @@ private func width(for kind: LiveActivity.Kind) -> CGFloat {
     switch kind {
     case .agentNeedsPermission: 470
     case .agentDone: 400
+    case .meeting, .alert, .device: 460
     case .timer: 300
     case .nowPlaying: 290
     }
@@ -77,7 +81,7 @@ struct ActivityResolverTests {
         #expect(LiveActivity.Kind.agentNeedsPermission < .agentDone)
         #expect(LiveActivity.Kind.agentDone < .timer)
         #expect(LiveActivity.Kind.timer < .nowPlaying)
-        #expect(LiveActivity.Kind.allCases == [.agentNeedsPermission, .agentDone, .timer, .nowPlaying])
+        #expect(LiveActivity.Kind.allCases == [.agentNeedsPermission, .meeting, .alert, .agentDone, .device, .timer, .nowPlaying])
     }
 
     @Test("All four present → agent needs permission wins")
@@ -108,11 +112,13 @@ struct ActivityResolverTests {
     }
 
     nonisolated static let disabledCases: [(Set<ModuleID>, LiveActivity.Kind?)] = [
-        ([.agents], .timer),
-        ([.agents, .tools], .nowPlaying),
+        ([.agents], .meeting),
+        ([.agents, .home], .alert),
+        ([.agents, .home, .system], .timer),
+        ([.agents, .home, .system, .tools], .nowPlaying),
         ([.tools], .agentNeedsPermission),
         ([.media], .agentNeedsPermission),
-        ([.agents, .tools, .media], nil),
+        ([.agents, .home, .system, .tools, .media], nil),
     ]
 
     @Test("Disabled modules never win", arguments: disabledCases)

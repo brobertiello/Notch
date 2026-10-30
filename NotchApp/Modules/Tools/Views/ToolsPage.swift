@@ -41,17 +41,17 @@ struct ToolsPage: View {
                 let ids = todos.items.map(\.id)
                 focusedTodo = GridFocus.move(ids.firstIndex { $0 == focusedTodo }, count: ids.count, columns: 1, command: command).map { ids[$0] }
             } else {
-                let ids = clipboard.items.map(\.id)
+                let ids = clipboard.visibleItems.map(\.id)
                 focusedClip = GridFocus.move(ids.firstIndex { $0 == focusedClip }, count: ids.count, columns: 1, command: command).map { ids[$0] }
             }
         case .activate:
             if activeList == .todo, let id = focusedTodo {
                 todos.toggle(id)
-            } else if activeList == .clipboard, let item = clipboard.items.first(where: { $0.id == focusedClip }) {
+            } else if activeList == .clipboard, let item = clipboard.visibleItems.first(where: { $0.id == focusedClip }) {
                 clipboard.copy(item)
             }
         case .alternate:
-            if activeList == .clipboard, let item = clipboard.items.first(where: { $0.id == focusedClip }) { clipboard.paste(item) }
+            if activeList == .clipboard, let item = clipboard.visibleItems.first(where: { $0.id == focusedClip }) { clipboard.paste(item) }
         case .delete:
             if activeList == .todo, let id = focusedTodo {
                 todos.remove(id)
@@ -60,6 +60,8 @@ struct ToolsPage: View {
                 clipboard.remove(id)
                 focusedClip = nil
             }
+        case .pin:
+            if activeList == .clipboard, let id = focusedClip { clipboard.togglePin(id) }
         default:
             break
         }

@@ -17,6 +17,8 @@ final class AgentStore {
 
     /// Hook installation state for the Agents page / Settings.
     var hooksInstalled = false
+    /// Installed, but events added since (SubagentStart/Stop) aren't hooked yet.
+    var hooksMissing: [String] = []
     /// Turns that ended while the Agents page wasn't showing, newest first.
     private(set) var finishedWhileAway: [FinishedTask] = []
     /// The Agents page is on screen (turns that end then aren't "while you were away").
@@ -32,6 +34,7 @@ final class AgentStore {
     /// still). Tunable after testing how Claude behaves while a hook holds the request.
     nonisolated static let permissionHold: TimeInterval = 60
     static let maxRecent = 40
+    static let maxSubagents = 8
     static let maxFinished = 8
 
     @ObservationIgnored private var responders: [UUID: HookResponder] = [:]
@@ -128,7 +131,11 @@ final class AgentStore {
             // with parallel tool calls another tool's PreToolUse can arrive while one is held; an
             // answer in the terminal closes the bridge's connection, which drops it anyway.)
             dropPending(forSession: event.sessionID)
-            if event.name == .stop { onDone?(updated, Self.doneSummary(previous ?? updated)) }
+            if event.name == .stop {
+                onDone?(updated, updated.status == .asked ? updated.statusText : Self.doneSummary(previous ?? updated))
+                // Stop doesn't always carry the reply: read its end from the transcript.
+                if updated.status == .done, let path = event.transcriptPath { checkForQuestion(updated, transcript: path) }
+            }
             if event.name != .userPromptSubmit, !isViewing {
                 noteFinished(updated, previous: previous ?? updated, event: event)
             }
@@ -148,6 +155,19 @@ final class AgentStore {
         s.lastEventAt = event.receivedAt
 
         var activity: String?
+        // A subagent's own tool calls update its row, not the main session's status and tail.
+        if event.name == .preToolUse, let agentID = event.agentID {
+            let tool = event.toolName ?? "Tool"
+            if ["Edit", "MultiEdit", "Write", "NotebookEdit"].contains(tool), let file = event.toolSummary { s.filesTouched.insert(file) }
+            let index = s.subagents.firstIndex { $0.id == agentID } ?? {
+                s.subagents.append(AgentSubagent(id: agentID, type: event.agentType ?? "Agent", startedAt: event.receivedAt))
+                return s.subagents.count - 1
+            }()
+            s.subagents[index].lastTool = "\(tool) · \(event.toolSummary ?? tool)"
+            s.subagents[index].toolCount += 1
+            s.status = .working
+            return s
+        }
         switch event.name {
         case .sessionStart:
             s.status = .idle
@@ -158,10 +178,19 @@ final class AgentStore {
             s.statusText = "Thinking…"
             s.filesTouched = []
             s.turnStartedAt = event.receivedAt
+            s.subagents.removeAll { !$0.isRunning }
+            s.queuedTasks = []
+            s.question = nil
             activity = "Prompt submitted"
         case .preToolUse:
             let tool = event.toolName ?? "Tool"
             let summary = event.toolSummary ?? tool
+            if tool == "Task" || tool == "Agent" { s.queuedTasks.append(summary) }
+            // The wrap-up that carries the turn's question isn't work to show.
+            if let question = event.question {
+                s.question = question
+                return s
+            }
             s.status = .working
             s.statusText = tool == "Bash" ? "Running \(summary)" : "\(tool) · \(summary)"
             if ["Edit", "MultiEdit", "Write", "NotebookEdit"].contains(tool), let file = event.toolSummary { s.filesTouched.insert(file) }
@@ -192,13 +221,33 @@ final class AgentStore {
             }
             activity = event.message
         case .stop:
-            s.status = .done
-            s.statusText = doneSummary(s)
-            activity = "Finished"
+            // A turn that ends by asking you something is waiting on your reply, not done.
+            if let question = s.question ?? HookDecoding.trailingQuestion(event.lastAssistantMessage) {
+                s.question = question
+                s.status = .asked
+                s.statusText = "Asked: \(question)"
+                activity = "Asked you: \(question)"
+            } else {
+                s.status = .done
+                s.statusText = doneSummary(s)
+                activity = "Finished"
+            }
         case .stopFailure:
             s.status = .failed
             s.statusText = "Error" + (event.message.map { ": \($0)" } ?? "")
             activity = s.statusText
+        case .subagentStart:
+            // Claude's internal helpers (prompt suggestions, /btw) report no agent type.
+            guard let agentID = event.agentID, let type = event.agentType else { break }
+            let task = s.queuedTasks.isEmpty ? nil : s.queuedTasks.removeFirst()
+            s.subagents.removeAll { $0.id == agentID }
+            s.subagents.append(AgentSubagent(id: agentID, type: type, task: task, startedAt: event.receivedAt))
+            if s.subagents.count > maxSubagents, let old = s.subagents.firstIndex(where: { !$0.isRunning }) { s.subagents.remove(at: old) }
+        case .subagentStop:
+            guard let agentID = event.agentID, let index = s.subagents.firstIndex(where: { $0.id == agentID }) else { break }
+            s.subagents[index].isRunning = false
+            s.subagents[index].finishedAt = event.receivedAt
+            s.subagents[index].result = event.lastAssistantMessage.map { $0.count > 200 ? String($0.prefix(199)) + "…" : $0 }
         case .sessionEnd:
             break
         }
@@ -214,9 +263,30 @@ final class AgentStore {
         return count == 0 ? "Done" : "Done · \(count) \(count == 1 ? "file" : "files")"
     }
 
+    /// A finished turn whose last words are a question becomes "asked you" (and says so in the notch).
+    private func checkForQuestion(_ session: AgentSession, transcript path: String) {
+        let finishedAt = session.lastEventAt
+        Task { [weak self] in
+            let tail = await Task.detached(priority: .utility) { Self.readTail(of: path) }.value
+            guard let self, let tail, let question = HookDecoding.trailingQuestion(HookDecoding.lastAssistantText(transcriptTail: tail, limit: 2000)),
+                  let index = sessions.firstIndex(where: { $0.id == session.id }),
+                  sessions[index].status == .done, sessions[index].lastEventAt == finishedAt else { return }
+            sessions[index].question = question
+            sessions[index].status = .asked
+            sessions[index].statusText = "Asked: \(question)"
+            onDone?(sessions[index], sessions[index].statusText)
+        }
+    }
+
     // MARK: While you were away
 
     func pageAppeared() { isViewing = true }
+
+    /// Limits from the Notch mod's file (the status line sets them directly).
+    func setLimits(_ limits: AgentLimits) {
+        guard limits.updatedAt >= (self.limits?.updatedAt ?? .distantPast) else { return }
+        self.limits = limits
+    }
 
     /// Leaving the Agents page counts as having seen the summary.
     func pageDisappeared() {
@@ -268,7 +338,7 @@ final class AgentStore {
     }
 
     func jump(to session: AgentSession) {
-        AgentHosts.activate(session.host)
+        AgentHosts.jump(to: session.id, host: session.host)
     }
 
     /// A question is answered in Claude's own picker: bring its terminal/IDE forward.

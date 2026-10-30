@@ -36,6 +36,7 @@ private struct MediaPlayerLayout: View {
     let layout: MediaLayout
     let large: Bool
     let toggleSize: () -> Void
+    @AppStorage("mediaListTab") private var listTab = MediaListKind.recent
 
     var body: some View {
         let card = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
@@ -84,16 +85,27 @@ private struct MediaPlayerLayout: View {
                 .placed(layout.controls)
                 .zIndex(2)
 
-            Text("Recently played")
-                .font(Theme.Fonts.ui(Theme.FontSize.body, weight: .semibold))
-                .placed(layout.recentHeader)
-                .opacity(large ? 0 : 1)
-            MediaRecentTiles(tracks: Array(controller.recentlyPlayed.prefix(Int(Theme.Size.mediaRecentTileColumns))))
-                .placed(layout.recentTiles)
-                .opacity(large ? 0 : 1)
-                .allowsHitTesting(!large)
+            HStack(spacing: Theme.Spacing.lg) {
+                MediaListTab(title: "Recently played", selected: listTab != .lyrics) { listTab = .recent }
+                MediaListTab(title: "Lyrics", selected: listTab == .lyrics) { listTab = .lyrics }
+            }
+            .font(Theme.Fonts.ui(Theme.FontSize.body))
+            .placed(layout.recentHeader)
+            .opacity(large ? 0 : 1)
+            .allowsHitTesting(!large)
+            Group {
+                // Only the visible layout's lyrics view exists, so nothing is looked up for a hidden one.
+                if listTab == .lyrics, !large {
+                    MediaLyricsView(service: controller.lyrics, nowPlaying: nowPlaying, compact: true)
+                } else {
+                    MediaRecentTiles(tracks: Array(controller.recentlyPlayed.prefix(Int(Theme.Size.mediaRecentTileColumns))))
+                }
+            }
+            .placed(layout.recentTiles)
+            .opacity(large ? 0 : 1)
+            .allowsHitTesting(!large)
 
-            MediaRecentList(controller: controller)
+            MediaRecentList(controller: controller, nowPlaying: nowPlaying, isVisible: large, tab: $listTab)
                 .placed(layout.recentList)
                 .opacity(large ? 1 : 0)
                 .allowsHitTesting(large)
@@ -313,19 +325,50 @@ private struct MediaRecentTiles: View {
     }
 }
 
-/// Large layout: Recently played (or Up next, for Music) as a list, four rows at a time.
-private struct MediaRecentList: View {
-    let controller: MediaController
-    @State private var showsUpNext = false
+/// Which list the Media page shows under the player (remembered).
+enum MediaListKind: String {
+    case recent, upNext, lyrics
+}
+
+private struct MediaListTab: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
 
     var body: some View {
-        let upNext = showsUpNext && controller.upNextAvailable
+        Button(title, action: action)
+            .buttonStyle(.plain)
+            .fontWeight(selected ? .semibold : .regular)
+            .foregroundStyle(selected ? Theme.Colors.textPrimary : Theme.Colors.textTertiary)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Large layout: Recently played, Up next (for Music) or Lyrics, four rows at a time.
+private struct MediaRecentList: View {
+    let controller: MediaController
+    let nowPlaying: NowPlaying
+    /// The large layout is showing (lyrics are only looked up then).
+    let isVisible: Bool
+    @Binding var tab: MediaListKind
+
+    var body: some View {
+        let upNext = tab == .upNext && controller.upNextAvailable
         VStack(alignment: .leading, spacing: MediaLayout.listRowGap) {
             HStack(spacing: Theme.Spacing.lg) {
-                tab("Recently played", selected: !upNext) { showsUpNext = false }
-                if controller.upNextAvailable { tab("Up next", selected: upNext) { showsUpNext = true } }
+                MediaListTab(title: "Recently played", selected: tab == .recent || (tab == .upNext && !upNext)) { tab = .recent }
+                if controller.upNextAvailable { MediaListTab(title: "Up next", selected: upNext) { tab = .upNext } }
+                MediaListTab(title: "Lyrics", selected: tab == .lyrics) { tab = .lyrics }
             }
+            .font(Theme.Fonts.ui(Theme.FontSize.small))
             .frame(height: MediaLayout.headerHeight)
+            if tab == .lyrics {
+                if isVisible {
+                    MediaLyricsView(service: controller.lyrics, nowPlaying: nowPlaying, compact: false)
+                } else {
+                    Spacer()
+                }
+            } else {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: MediaLayout.listRowGap) {
                     if upNext {
@@ -348,15 +391,8 @@ private struct MediaRecentList: View {
                     }
                 }
             }
+            }
         }
-    }
-
-    private func tab(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(title, action: action)
-            .buttonStyle(.plain)
-            .font(Theme.Fonts.ui(Theme.FontSize.small, weight: selected ? .semibold : .regular))
-            .foregroundStyle(selected ? Theme.Colors.textPrimary : Theme.Colors.textTertiary)
-            .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private func row(art: AnyView, title: String, detail: String, trailing: String) -> some View {

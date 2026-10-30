@@ -26,6 +26,7 @@ enum Theme {
             "chipText": 0xC9CBD1,
             "status.needsYou": 0xF5A623,
             "status.working": 0x5AA9FF,
+            "status.asked": 0xB592FF,
             "status.done": 0x34C759,
             "status.idle": 0x3A3A40,
             "status.idleRing": 0x6B6B72,
@@ -115,6 +116,8 @@ enum Theme {
         static let chipText = token("chipText")
         static var statusNeedsYou: Color { derived("status.needsYou", from: 0x000000, 1) }
         static let statusWorking = token("status.working")
+        /// A turn that ended by asking you something (not a permission prompt).
+        static let statusAsked = token("status.asked")
         static let statusDone = token("status.done")
         static let statusIdle = token("status.idle")
         /// Outline of the idle session dot (SPEC: "grey ring = idle").
@@ -255,6 +258,7 @@ enum Theme {
         static let closedWidthTimer: CGFloat = 300
         static let closedWidthAgentDone: CGFloat = 400
         static let closedWidthAgentNeedsYou: CGFloat = 470
+        static let closedWidthNotice: CGFloat = 460
         static let dragTargetWidth: CGFloat = 460
         static let dragTargetHeight: CGFloat = 116
         static let peekWidth: CGFloat = 420
@@ -297,6 +301,10 @@ enum Theme {
         static let systemSideWidth: CGFloat = 250
         static let systemTileLabelWidth: CGFloat = 132
         static let systemProcessValueWidth: CGFloat = 52
+        /// Closed-notch notices (meeting, battery, AirPods, alerts).
+        static let noticePeekIcon: CGFloat = 24
+        static let noticeLevelWidth: CGFloat = 120
+        static let noticeLevelHeight: CGFloat = 4
         static let mediaArtCompact: CGFloat = 140
         static let mediaCompactPlayerHeight: CGFloat = 172
         static let mediaLargeArtColumn: CGFloat = 370
@@ -380,7 +388,15 @@ enum Theme {
         static let clipboardThumbnail: CGFloat = 16
         static let clipboardThumbnailRadius: CGFloat = 4
 
-        static let agentsSessionListWidth: CGFloat = 230
+        static let agentsSessionListWidth: CGFloat = 236
+        /// Agents page: the right rail (plan limits, context, totals) and the selected agent's timeline.
+        static let agentsRailWidth: CGFloat = 172
+        static let agentsLaneLabelWidth: CGFloat = 96
+        static let agentsLaneHeight: CGFloat = 24
+        static let agentsBarHeight: CGFloat = 10
+        static let agentsSubBarHeight: CGFloat = 8
+        static let agentsMarkerSize: CGFloat = 12
+        static let agentsToolNameWideWidth: CGFloat = 56
         /// Dot ↔ name, ear items, card buttons.
         static let agentsItemGap: CGFloat = 8
         static let agentsSectionRadius: CGFloat = 16
@@ -397,6 +413,8 @@ enum Theme {
         static let agentsToolNameWidth: CGFloat = 40
         static let agentsTookWidth: CGFloat = 30
         static let agentsContextRing: CGFloat = 44
+        /// Subagent rows sit under their session, indented past a guide line.
+        static let agentsSubagentIndent: CGFloat = 14
         /// Lines up a finished task's message with its name (past the status dot).
         static let agentsAwayIndent: CGFloat = 16
         static let agentsActivityGap: CGFloat = 7
@@ -460,6 +478,14 @@ enum Theme {
         static let collapseDelayHover: TimeInterval = 300.0 / 1000
         static let peekDelay: TimeInterval = 120.0 / 1000
         static let agentDoneDisplay: TimeInterval = 4000.0 / 1000
+        /// How long a charger or AirPods notice stays in the closed notch.
+        static let deviceNoticeDisplay: TimeInterval = 5000.0 / 1000
+        /// How long a passing warning (battery at 20 %) stays.
+        static let alertDisplay: TimeInterval = 20000.0 / 1000
+        /// How often a notice's countdown redraws.
+        static let noticeTick: TimeInterval = 5000.0 / 1000
+        /// How often synced lyrics check which line is being sung.
+        static let lyricsTick: TimeInterval = 500.0 / 1000
         /// Half-cycle of the pulsing "needs you" dot.
         static let agentPulse: TimeInterval = 900.0 / 1000
         static let copiedFlash: TimeInterval = 1500.0 / 1000

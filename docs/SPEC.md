@@ -7,7 +7,7 @@
 | **Closed / idle** | Exactly the hardware notch (≈190×32 pt, measured at runtime) | Default |
 | **Closed / live activity ("ears")** | Notch widens left and right; content sits in the "ears" beside the camera | A module publishes an activity |
 | **Peek** | ≈420×100 pt (never narrower than the current ears), bottom radius 22 | Hover the notch for 120 ms (when "Open on hover" is off) |
-| **Drag target** | Drops down to ≈460×116 pt with two zones | A file drag enters the notch area |
+| **Drag target** | Drops down to ≈460×116 pt with two to four zones | A file drag enters the notch area |
 | **Expanded** | ≈840 pt wide, height fits content (≈500 pt), bottom radius 30 | Click the notch or peek (or hover, if "Open on hover" is on) |
 
 - Collapse when: user clicks outside the panel, presses Esc, or (hover mode) the mouse leaves for > 300 ms.
@@ -24,16 +24,26 @@
 | # | Activity | Left ear | Right ear | Width | Duration |
 |---|---|---|---|---|---|
 | 1 | Agent needs permission | Pulsing amber dot + session name | Short action ("npm test?") + **Allow** button | 470 | Until resolved |
-| 2 | Agent finished | Green check + session name | "Done · N files" | 400 | 4 s, then falls through |
-| 3 | Pomodoro running | Mini progress ring | `MM:SS` countdown (orange) | 300 | While running |
-| 4 | Now playing | Album art (20 pt, r5) | 5-bar live waveform | 290 | While playing |
+| 2 | Meeting starting | Video/calendar icon (calendar color) + title | "in 4 min" / "now" | 460 | From N min before (Settings › General › Alerts, default 5) to 5 min after the start or the end |
+| 3 | Alert | Icon + "Low battery" / "Memory pressure critical" / busy app / "5-hour limit" | "10%" / "5.2 GB" / "180% CPU" / "82%" | 460 | Battery 20 % and limits: 20 s; battery 10 %: until plugged in; memory and busy app: while it lasts |
+| 4 | Agent finished | Green check + session name | "Done · N files" | 400 | 4 s, then falls through |
+| 5 | Charger, headphones | Bolt / AirPods icon + "Charging" / device name | "54%" / "L 80% · R 78%" | 460 | 5 s |
+| 6 | Pomodoro running | Mini progress ring | `MM:SS` countdown (orange) | 300 | While running |
+| 7 | Now playing | Album art (20 pt, r5) | 5-bar live waveform | 290 | While playing |
 | — | Idle | — | — | notch | — |
 
 - Priority order is fixed for v1 (shown read-only in Settings); make it reorderable later.
 - Clicking the Allow button in the ear resolves the request without opening the panel.
+- Notices (2, 3, 5) peek with a detail line and actions — **Join** for a meeting with a Zoom / Meet /
+  Teams / Webex / FaceTime link, **Quit** for a busy app or the biggest memory user — and an ×.
+  Swiping left or right over one dismisses it.
+- Alerts: battery warnings at 20 % and 10 % once per discharge, a busy app at ≥ 90 % of a core for
+  about a minute (checked every 30 s), memory pressure going critical, 80 % and 95 % of the Claude
+  5-hour or weekly limit once per window. Each kind has a switch in Settings › General › Alerts.
 - Activities from disabled modules are never shown.
 - Two-finger trackpad swipes over the notch (Settings › General › Trackpad, on by default): down opens,
-  up closes (peek, or the open panel where nothing scrolls), left/right over the now-playing ears go to
+  up closes fully (from the peek, or over the open panel's tab bar; the hover peek doesn't come back
+  until the pointer leaves), left/right over the now-playing ears go to
   the previous/next track (±10 s for Web page media). A haptic tick confirms a swipe and marks a dragged
   file reaching a drop zone.
 
@@ -56,9 +66,11 @@
 **Media** — two layouts; clicking the artwork switches between them with a morph (remembered):
 - **Compact (default):** a tall top card — art, title/artist with prev/play-pause/next to the right, a shortened scrubber with the waveform beside it, and under the waveform one control row: player menu, mute and PiP (Web media), output device menu, AirPlay, volume. Below, a shorter card of **Recently played** (6 tiles).
 - **Large:** the art fills its own card on the left; the right card has title, transport, scrubber, waveform, a scrolling Recently played list (4 rows visible; "Up next" tab for Apple Music) and the same control row.
+- **Lyrics** (a tab beside Recently played in both layouts): time-synced lines from LRCLIB follow the song, the current line bright and centered; plain lyrics scroll. Looked up only while the tab shows (title, artist, album, length are sent to lrclib.net), cached in Application Support.
 - Recently played is kept by Notch itself (last 24 tracks with thumbnails, in Application Support) — it starts empty.
 
 **Shelf**
+- Dragging files onto the closed notch shows drop zones: Keep on Shelf, AirDrop, Zip (any real files), and To JPEG (all images) or Compress (all videos, H.264 720p MP4). Zip and convert results land on the Shelf; the originals are untouched. File promises (Mail, Photos) get only Keep and AirDrop.
 - Dashed drop area, 6-column grid of file tiles (thumbnail or type badge, name, size). Hovering (or keyboard focus) shows × remove, pin, copy path and a ⋯ menu.
 - Keyboard while the page shows: arrows move focus, Space Quick Looks, Return opens, P pins, Delete removes.
 - Items expire after 1 day (configurable); pinned items (pin badge) never expire. Drag a tile out to use the file anywhere.
@@ -73,12 +85,15 @@
 - **To-do:** checklist with done count, add-task field. Synced with a Reminders list ("Notch" by default,
   changeable in Settings › Tools) so it matches the owner's iPhone; tasks checked off show until the end
   of the day. The first sync moves local items into Reminders. Off (or no access): a local list as before.
-- **Clipboard:** a Clear button (click twice to confirm) beside Pause. Recent items (text, code in mono, images, links) with source app tag; click to copy (shows "Copied" for 1.5 s); ⌥-click to paste into the front app. Concealed/transient pasteboard types are never stored. Global shortcut ⌘⇧V opens this page.
+- **Clipboard:** a search field; pinned snippets (right-click › Pin, or P) stay on top, aren't evicted and survive Clear. Formatted text keeps its formatting; ⇧-click, Copy/Paste as Plain Text, or Settings › Tools › Always paste as plain text drops it. A Clear button (click twice to confirm) beside Pause. Recent items (text, code in mono, images, links) with source app tag; click to copy (shows "Copied" for 1.5 s); ⌥-click to paste into the front app. Concealed/transient pasteboard types are never stored. Global shortcut ⌘⇧V opens this page.
 
 **Agents** (Claude Code)
-- Left: session list — name (project folder), status line, where it runs (Terminal / VS Code / Desktop), age. Status dot colors: amber = needs you, blue = working, green = done, grey ring = idle.
-- Right top: **Permission request card** — tool, command/target in mono, cwd, buttons **Allow once**, **Always allow `<rule>`**, **Deny**. Several pending: ‹ 2 of 3 › steps through the queue. When none pending: a **while you were away** summary (turns that ended while the page wasn't showing: session, outcome, duration, the start of Claude's final reply; "Got it" or leaving the page clears it), else "No pending requests" + last decision. Home's agents card shows the same summary as one row.
-- Sessions are grouped NEEDS YOU / WORKING / DONE, each row with a context bar. A pending request shows its chips and a hold countdown.
+- Left: session list — name (project folder), status line, where it runs (Terminal / VS Code / Desktop), age. Status dot colors: amber = needs you, violet = asked you, blue = working, green = done, grey ring = idle.
+- Right top: **Permission request card** — tool, command/target in mono, cwd, buttons **Allow once**, **Always allow `<rule>`**, **Deny**. Several pending: ‹ 2 of 3 › steps through the queue. The page has no "while you were away" bar — the NEEDS YOU and YOUR TURN groups say what's waiting. Home's agents card still shows turns that ended while the page wasn't showing as one row (session, outcome, duration, the start of Claude's final reply); opening the Agents page clears it.
+- Sessions are grouped NEEDS YOU / WORKING / DONE, each row with a context bar. Subagents sit under their session (type, the task it was given, its latest tool call while running, the start of its result when done) until the next prompt; they come from the SubagentStart/SubagentStop hooks and the `agent_id` on a subagent's tool calls.
+- **Plan limits** (5-hour, weekly) sit in their own card under the session list (amber from 80 %, red from 95 %). They come from the status line (terminal sessions) and from a small Claude Code mod Notch writes (`notch-limits`, loaded through `CLAUDE_CODE_PLUGIN_DIRS`) that saves Claude Code's readings to a file Notch watches whenever they move — so desktop sessions report them too. No sign-in or network involved.
+- **Your turn**: a turn that ends by asking you something (the desktop app's wrap-up question, or a reply whose last line is a question) is "Asked you" (violet), grouped YOUR TURN, with a question-mark ear and the question in the peek — not "Done". The next prompt clears it.
+- **Jump**: a session in the Claude desktop app opens its own chat ("Jump to chat": `claude://code/continue?session=local_…`, the app's id looked up from its session records); a terminal or IDE session brings that app forward. A pending request shows its chips and a hold countdown.
 - Right bottom: live activity for the selected session — tool calls with a colored tool dot, name, target in mono and how long each took (the newest highlighted while working), other events as text — and gauges: a context ring, 5-hour limit %, session cost. All from the existing hooks and read-only transcript reads; nothing is added to the agents' context.
 - "Jump to terminal" focuses the app hosting the session.
 
@@ -101,7 +116,7 @@
 - Samples once a second, only while the page is visible. Processes are the owner's own (no privileges). Temperatures come from undocumented sensors and vanish if macOS removes them; there's no GPU sensor or fan on this Mac.
 
 **Settings window** (gear)
-- **General:** Modules (one switch each; off = tab, Home card, live activity and background work all stop), Behavior (open on hover, hide over full-screen apps, external displays, launch at login).
+- **General:** Modules (one switch each; off = tab, Home card, live activity and background work all stop), Behavior (open on hover, hide over full-screen apps, external displays, launch at login), Alerts (meeting heads-up off / 1–15 min, charging and low battery, AirPods and headphones, memory pressure and busy apps).
 - **Appearance:** accent color (amber default, plus a few others; tabs, focus rings, the needs-you dot, Allow buttons, toasts), trackpad swipes, haptics, keyboard hints.
 - Pages (reorder tabs, choose Home cards), per-module settings, Permissions status with deep links, Shortcuts.
 

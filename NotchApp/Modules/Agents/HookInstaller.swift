@@ -15,6 +15,8 @@ enum HookInstaller {
         ("Notification", 5, true),
         ("Stop", 5, false),
         ("StopFailure", 5, true),
+        ("SubagentStart", 5, true),
+        ("SubagentStop", 5, true),
     ]
 
     /// `~/Library/Application Support/Notch/agents`
@@ -70,11 +72,34 @@ enum HookInstaller {
         settingsText.contains(bridge.path)
     }
 
+    /// The env variable naming plugin folders every session loads (the plan-limits mod's).
+    static let pluginDirsKey = "CLAUDE_CODE_PLUGIN_DIRS"
+
+    /// True when `CLAUDE_CODE_PLUGIN_DIRS` in the settings' `env` doesn't name `directory`.
+    static func pluginDirMissing(settingsText: String, directory: URL) -> Bool {
+        let object = try? JSONSerialization.jsonObject(with: Data(settingsText.utf8))
+        let value = ((object as? [String: Any])?["env"] as? [String: Any])?[pluginDirsKey] as? String ?? ""
+        return !value.split(separator: ":").contains { $0 == Substring(directory.path) }
+    }
+
+    /// Events without a Notch hook yet (e.g. ones added in a later version), in `events` order.
+    static func missingEvents(settingsText: String, bridge: URL) -> [String] {
+        let object = try? JSONSerialization.jsonObject(with: Data(settingsText.utf8))
+        let hooks = (object as? [String: Any])?["hooks"] as? [String: Any] ?? [:]
+        return events.map(\.name).filter { name in
+            let text = hooks[name].flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .withoutEscapingSlashes) }
+                .map { String(decoding: $0, as: UTF8.self) } ?? ""
+            return !text.contains(bridge.path)
+        }
+    }
+
     /// `settingsText` with Notch's hooks (and optionally the status line) added. Existing
     /// settings are kept; an existing `statusLine` is never replaced. When the file has neither
     /// `hooks` nor (a requested) `statusLine`, the keys are inserted before the closing brace so
     /// the rest of the file is untouched; otherwise the JSON is merged and re-serialized.
-    static func merged(settingsText: String, bridge: URL, includeStatusLine: Bool) throws -> String {
+    /// `modDirectory`: also name the plan-limits mod's folder in `env.CLAUDE_CODE_PLUGIN_DIRS`,
+    /// keeping any folders already listed.
+    static func merged(settingsText: String, bridge: URL, includeStatusLine: Bool, modDirectory: URL? = nil) throws -> String {
         let trimmed = settingsText.trimmingCharacters(in: .whitespacesAndNewlines)
         let source = trimmed.isEmpty ? "{}" : trimmed
         guard let object = try? JSONSerialization.jsonObject(with: Data(source.utf8)),
@@ -82,33 +107,40 @@ enum HookInstaller {
             throw (try? JSONSerialization.jsonObject(with: Data(source.utf8), options: .fragmentsAllowed)) == nil
                 ? MergeError.unreadable : MergeError.notAnObject
         }
-        // (.withoutEscapingSlashes: otherwise the path would appear as "\/Users\/…" and never match.)
-        let hooksText = settings["hooks"].flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .withoutEscapingSlashes) }
-            .map { String(decoding: $0, as: UTF8.self) } ?? ""
-        let needHooks = !hooksText.contains(bridge.path)
+        // Only events that don't reference the bridge yet are added.
+        let missing = Set(missingEvents(settingsText: source, bridge: bridge))
+        let needHooks = !missing.isEmpty
         let addStatusLine = includeStatusLine && settings["statusLine"] == nil
-        guard needHooks || addStatusLine else { return settingsText }
+        let needEnv = modDirectory.map { pluginDirMissing(settingsText: source, directory: $0) } ?? false
+        guard needHooks || addStatusLine || needEnv else { return settingsText }
 
         var additions: [(key: String, value: Any)] = []
         if needHooks, settings["hooks"] == nil { additions.append(("hooks", hooksObject(bridge: bridge))) }
         if addStatusLine { additions.append(("statusLine", statusLineObject(bridge: bridge))) }
-        let onlyNewKeys = !needHooks || settings["hooks"] == nil
+        if needEnv, settings["env"] == nil, let modDirectory { additions.append(("env", [pluginDirsKey: modDirectory.path])) }
+        let onlyNewKeys = (!needHooks || settings["hooks"] == nil) && (!needEnv || settings["env"] == nil)
         if onlyNewKeys, let inserted = insertKeys(additions, into: source, wasEmpty: settings.isEmpty) { return inserted }
 
         // General merge: append our groups to existing event arrays.
         if needHooks {
             var hooks = settings["hooks"] as? [String: Any] ?? [:]
-            for (event, groups) in hooksObject(bridge: bridge) {
+            for (event, groups) in hooksObject(bridge: bridge) where missing.contains(event) {
                 hooks[event] = (hooks[event] as? [Any] ?? []) + (groups as? [Any] ?? [])
             }
             settings["hooks"] = hooks
         }
         if addStatusLine { settings["statusLine"] = statusLineObject(bridge: bridge) }
+        if needEnv, let modDirectory {
+            var env = settings["env"] as? [String: Any] ?? [:]
+            let existing = (env[pluginDirsKey] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            env[pluginDirsKey] = existing.map { "\($0):\(modDirectory.path)" } ?? modDirectory.path
+            settings["env"] = env
+        }
         return try serialize(settings)
     }
 
-    /// `settingsText` without Notch's hook groups and status line (for uninstalling).
-    static func removed(settingsText: String, bridge: URL) throws -> String {
+    /// `settingsText` without Notch's hook groups, status line and mod folder (for uninstalling).
+    static func removed(settingsText: String, bridge: URL, modDirectory: URL? = nil) throws -> String {
         guard var settings = try JSONSerialization.jsonObject(with: Data(settingsText.utf8)) as? [String: Any] else {
             throw MergeError.notAnObject
         }
@@ -123,6 +155,11 @@ enum HookInstaller {
         }
         if let line = settings["statusLine"] as? [String: Any], (line["command"] as? String)?.contains(bridge.path) == true {
             settings["statusLine"] = nil
+        }
+        if let modDirectory, var env = settings["env"] as? [String: Any], let dirs = env[pluginDirsKey] as? String {
+            let kept = dirs.split(separator: ":").filter { $0 != Substring(modDirectory.path) }.joined(separator: ":")
+            env[pluginDirsKey] = kept.isEmpty ? nil : kept
+            settings["env"] = env.isEmpty ? nil : env
         }
         return try serialize(settings)
     }

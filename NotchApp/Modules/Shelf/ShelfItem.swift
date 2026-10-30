@@ -51,8 +51,28 @@ extension ShelfItem {
 }
 
 /// The two halves of the drag-target state (SPEC §1, Ears.dc.html "Dragging a file").
-enum DropZone: Sendable {
-    case keepOnShelf, airDrop
+enum DropZone: Hashable, Sendable {
+    case keepOnShelf, airDrop, zip
+    /// Images → JPEG, videos → compressed MP4 (results land on the Shelf).
+    case toJPEG, compressVideo
+
+    /// The zones for a drag, left to right. Zip and convert need real files (not promises);
+    /// convert only when every file is an image, or every file a video. Pure — tested.
+    static func zones(for urls: [URL], hasPromises: Bool) -> [DropZone] {
+        guard !urls.isEmpty, !hasPromises else { return [.keepOnShelf, .airDrop] }
+        let types = urls.map { UTType(filenameExtension: $0.pathExtension) }
+        var zones: [DropZone] = [.keepOnShelf, .airDrop, .zip]
+        if types.allSatisfy({ $0?.conforms(to: .image) == true }) { zones.append(.toJPEG) }
+        else if types.allSatisfy({ $0?.conforms(to: .movie) == true }) { zones.append(.compressVideo) }
+        return zones
+    }
+
+    /// Which zone a point falls in, `x` measured from the shape's left edge.
+    static func zone(atX x: CGFloat, width: CGFloat, in zones: [DropZone]) -> DropZone? {
+        guard !zones.isEmpty, width > 0 else { return nil }
+        let index = Int((x / width * CGFloat(zones.count)).rounded(.down))
+        return zones[min(max(index, 0), zones.count - 1)]
+    }
 }
 
 /// Implemented by the module that accepts files dropped on the notch (the Shelf module). The
@@ -62,4 +82,8 @@ protocol FileDropHandling: AnyObject {
     /// `moving`: the files are temporary (received from a file promise) and may be moved.
     func keep(_ urls: [URL], moving: Bool)
     func airDrop(_ urls: [URL])
+    /// Zips the files (originals untouched) and keeps the archive.
+    func zip(_ urls: [URL])
+    /// Converts images to JPEG / compresses videos and keeps the results.
+    func convert(_ urls: [URL], to zone: DropZone)
 }

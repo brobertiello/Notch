@@ -83,8 +83,16 @@ struct TodayCard: View {
                         .lineLimit(1)
                 }
             }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+            // Today's next (or current) meeting with a call link.
+            if let link = calendar.nextEvent?.link {
+                Button("Join") { NSWorkspace.shared.open(link.url) }
+                    .buttonStyle(PeekButtonStyle(prominent: true))
+                    .fixedSize()
+                    .accessibilityLabel("Join \(link.service) call")
+            }
         }
-        .accessibilityElement(children: .combine)
     }
 
     /// Today's next event, else tomorrow's first.

@@ -21,6 +21,10 @@ final class SettingsStore {
         static let hapticFeedback = "hapticFeedback"
         static let accent = "accentColor"
         static let showsKeyboardHints = "showsKeyboardHints"
+        static let meetingAlertMinutes = "meetingAlertMinutes"
+        static let batteryAlerts = "batteryAlerts"
+        static let airPodsAlerts = "airPodsAlerts"
+        static let systemAlerts = "systemAlerts"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -58,6 +62,22 @@ final class SettingsStore {
     var showsKeyboardHints: Bool {
         didSet { defaults.set(showsKeyboardHints, forKey: Key.showsKeyboardHints) }
     }
+    /// Settings › General › Alerts: minutes before a meeting its heads-up shows; 0 = off.
+    var meetingAlertMinutes: Int {
+        didSet { defaults.set(meetingAlertMinutes, forKey: Key.meetingAlertMinutes) }
+    }
+    /// Plugging in, and warnings at 20 % and 10 %.
+    var batteryAlerts: Bool {
+        didSet { defaults.set(batteryAlerts, forKey: Key.batteryAlerts) }
+    }
+    /// AirPods (and other Bluetooth headphones) connecting, with their battery levels.
+    var airPodsAlerts: Bool {
+        didSet { defaults.set(airPodsAlerts, forKey: Key.airPodsAlerts) }
+    }
+    /// Memory pressure going critical, an app holding the CPU.
+    var systemAlerts: Bool {
+        didSet { defaults.set(systemAlerts, forKey: Key.systemAlerts) }
+    }
     /// Mirrors `SMAppService.mainApp`; the system is the source of truth.
     private(set) var launchAtLogin: Bool
     /// User's tab order (SPEC M9 "reorder tabs"); modules not listed keep their registration order.
@@ -92,6 +112,10 @@ final class SettingsStore {
         hapticFeedback = defaults.object(forKey: Key.hapticFeedback) as? Bool ?? true
         accent = defaults.string(forKey: Key.accent).flatMap(AccentChoice.init(rawValue:)) ?? .amber
         showsKeyboardHints = defaults.object(forKey: Key.showsKeyboardHints) as? Bool ?? false
+        meetingAlertMinutes = defaults.object(forKey: Key.meetingAlertMinutes) as? Int ?? 5
+        batteryAlerts = defaults.object(forKey: Key.batteryAlerts) as? Bool ?? true
+        airPodsAlerts = defaults.object(forKey: Key.airPodsAlerts) as? Bool ?? true
+        systemAlerts = defaults.object(forKey: Key.systemAlerts) as? Bool ?? true
         tabOrder = (defaults.stringArray(forKey: Key.tabOrder) ?? []).compactMap(ModuleID.init(rawValue:))
         hiddenHomeCards = Set((defaults.stringArray(forKey: Key.hiddenHomeCards) ?? []).compactMap(ModuleID.init(rawValue:)))
         toggleShortcut = defaults.string(forKey: Key.toggleShortcut).flatMap(ToggleShortcut.init(rawValue:)) ?? .fnSpace

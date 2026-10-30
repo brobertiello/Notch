@@ -324,7 +324,7 @@ final class SystemMonitor {
         return (down, up)
     }
 
-    private static func processSamples(timebase: Double) -> [ProcessSample] {
+    static func processSamples(timebase: Double) -> [ProcessSample] {
         let capacity = proc_listallpids(nil, 0)
         guard capacity > 0 else { return [] }
         var pids = [Int32](repeating: 0, count: Int(capacity) + 64)

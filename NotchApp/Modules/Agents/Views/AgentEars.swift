@@ -112,12 +112,14 @@ struct AgentPermissionPeek: View {
 /// Finished left ear: green check + session name.
 struct AgentDoneEarLeft: View {
     let sessionName: String
+    /// The turn ended with a question for you.
+    var asked = false
 
     var body: some View {
         HStack(spacing: Theme.Size.agentsItemGap) {
-            Image(systemName: "checkmark")
-                .fontWeight(.heavy)
-                .foregroundStyle(Theme.Colors.statusDone)
+            Image(systemName: asked ? "questionmark.bubble.fill" : "checkmark")
+                .fontWeight(asked ? .semibold : .heavy)
+                .foregroundStyle(asked ? Theme.Colors.statusAsked : Theme.Colors.statusDone)
                 .frame(width: Theme.Size.agentsEarCheck, height: Theme.Size.agentsEarCheck)
                 .accessibilityHidden(true)
             Text(sessionName)
@@ -128,7 +130,7 @@ struct AgentDoneEarLeft: View {
         .font(Theme.Fonts.small)
         .foregroundStyle(Theme.Colors.textPrimary)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(sessionName) finished")
+        .accessibilityLabel(asked ? "\(sessionName) asked you something" : "\(sessionName) finished")
     }
 }
 
@@ -152,21 +154,21 @@ struct AgentDonePeek: View {
 
     var body: some View {
         HStack(spacing: Theme.Spacing.md) {
-            Image(systemName: "checkmark.circle.fill")
+            Image(systemName: session.status == .asked ? "questionmark.bubble.fill" : "checkmark.circle.fill")
                 .font(Theme.Fonts.headline)
-                .foregroundStyle(Theme.Colors.statusDone)
+                .foregroundStyle(session.status == .asked ? Theme.Colors.statusAsked : Theme.Colors.statusDone)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Theme.Size.tabGap) {
-                Text("\(session.name) finished")
+                Text(session.status == .asked ? "\(session.name) asked you" : "\(session.name) finished")
                     .font(Theme.Fonts.ui(Theme.FontSize.body, weight: .semibold))
-                Text(session.statusText)
+                Text(session.question ?? session.statusText)
                     .font(Theme.Fonts.small)
                     .foregroundStyle(Theme.Colors.textSecondary)
             }
             .lineLimit(1)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button("Jump to terminal") { store.jump(to: session) }
+            Button(AgentHosts.jumpLabel(session.host)) { store.jump(to: session) }
                 .buttonStyle(PeekButtonStyle())
                 .fixedSize()
                 .accessibilityLabel("Jump to \(session.name) in \(session.host?.name ?? "terminal")")

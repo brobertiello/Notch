@@ -25,9 +25,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activityCenter = ActivityCenter()
         // Web media reaches the Media module through Now Playing; this carries the extras.
         let inApp = InAppPlayback()
-        let modules: [any NotchModule] = [HomeModule(), MediaModule(activityCenter: activityCenter, inApp: inApp), ShelfModule(),
+        let modules: [any NotchModule] = [HomeModule(activityCenter: activityCenter, settings: settings), MediaModule(activityCenter: activityCenter, inApp: inApp), ShelfModule(),
                                           ToolsModule(activityCenter: activityCenter), AgentsModule(activityCenter: activityCenter),
-                                          WebModule(inApp: inApp), MirrorModule(), SystemModule()]
+                                          WebModule(inApp: inApp), MirrorModule(), SystemModule(activityCenter: activityCenter, settings: settings)]
         registry = ModuleRegistry(modules: modules, settings: settings, activityCenter: activityCenter)
         (registry.module(.system) as? SystemModule)?.registry = registry
         screenManager = ScreenManager(registry: registry, activityCenter: activityCenter, settings: settings)

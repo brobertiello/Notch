@@ -96,6 +96,17 @@ final class DebugActivities {
                     Button("Reset") {}.buttonStyle(PeekButtonStyle())
                 })
             )
+        case .meeting, .alert, .device:
+            let notice: Notice = switch kind {
+            case .meeting: Notice(icon: "video.fill", tint: Theme.Colors.statusWorking, title: "Design review",
+                                  value: { _ in "in 4 min" }, detail: { _ in "10:30 – 11:00 · Zoom" },
+                                  actions: [.init(label: "Join", prominent: true) {}])
+            case .alert: Notice(icon: "battery.25percent", tint: Theme.Colors.statusFailed, title: "Low battery",
+                                value: { _ in "10%" }, detail: { _ in "About 25 min left" }, level: 0.1)
+            default: Notice(icon: "airpodspro", tint: Theme.Colors.statusDone, title: "AirPods Pro",
+                            value: { _ in "L 80% · R 78%" }, detail: { _ in "Case 55%" })
+            }
+            return .notice(notice, id: id, kind: kind, moduleID: kind == .meeting ? .home : .system) { [center] in center.retract(id: id) }
         case .nowPlaying:
             return LiveActivity(
                 id: id, kind: kind, moduleID: .media, width: Theme.Size.closedWidthMusic,

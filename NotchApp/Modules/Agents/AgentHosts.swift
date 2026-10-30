@@ -23,6 +23,60 @@ enum AgentHosts {
         kill(pid, 0) == 0 || errno == EPERM
     }
 
+    nonisolated static let claudeDesktopBundleID = "com.anthropic.claudefordesktop"
+
+    /// Brings the session forward: in the Claude desktop app, its own chat (the app's
+    /// `claude://code/continue?session=<id>` link opens that session); elsewhere, its app.
+    static func jump(to sessionID: String, host: AgentHost?) {
+        guard host?.bundleID == claudeDesktopBundleID else { return activate(host) }
+        // The app's link takes its own session id (`local_…`), not Claude Code's: look it up in the
+        // app's session records, off the main thread. Unknown (a brand-new session): just bring the app up.
+        Task {
+            let localID = await Task.detached(priority: .userInitiated) { desktopSessionID(forCLISession: sessionID) }.value
+            if let localID, let url = desktopURL(sessionID: localID) {
+                NSWorkspace.shared.open(url)
+            } else {
+                activate(host)
+            }
+        }
+    }
+
+    /// The desktop app's own id for the session Claude Code calls `cliSessionID`, from its records
+    /// in `~/Library/Application Support/Claude/claude-code-sessions/<account>/<org>/local_*.json` (read-only).
+    nonisolated static func desktopSessionID(forCLISession cliSessionID: String,
+                                             in root: URL = URL.applicationSupportDirectory.appendingPathComponent("Claude/claude-code-sessions")) -> String? {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return nil }
+        for case let url as URL in enumerator where url.lastPathComponent.hasPrefix("local_") && url.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: url), let id = desktopRecordID(data, matching: cliSessionID) else { continue }
+            return id
+        }
+        return nil
+    }
+
+    /// A session record's `sessionId` when its `cliSessionId` matches. Pure — tested.
+    nonisolated static func desktopRecordID(_ data: Data, matching cliSessionID: String) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              object["cliSessionId"] as? String == cliSessionID,
+              let id = object["sessionId"] as? String, id.hasPrefix("local_") else { return nil }
+        return id
+    }
+
+    /// The desktop app's link to one of its sessions (`local_…`). Pure — tested.
+    nonisolated static func desktopURL(sessionID: String) -> URL? {
+        var components = URLComponents()
+        components.scheme = "claude"
+        components.host = "code"
+        components.path = "/continue"
+        components.queryItems = [URLQueryItem(name: "session", value: sessionID)]
+        return sessionID.isEmpty ? nil : components.url
+    }
+
+    /// "Jump to chat" for a desktop session, "Jump to terminal" otherwise.
+    nonisolated static func jumpLabel(_ host: AgentHost?) -> String {
+        host?.bundleID == claudeDesktopBundleID ? "Jump to chat" : "Jump to terminal"
+    }
+
     static func activate(_ host: AgentHost?) {
         guard let host else { return }
         if let pid = host.pid, let app = NSRunningApplication(processIdentifier: pid) {

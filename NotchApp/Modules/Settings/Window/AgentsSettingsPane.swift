@@ -21,8 +21,15 @@ struct AgentsSettingsPane: View {
                 if let status {
                     Text(status).foregroundStyle(.secondary).textSelection(.enabled)
                 }
+                if module.store.hooksInstalled, !module.store.hooksMissing.isEmpty {
+                    Text("New in this version: \(module.store.hooksMissing.joined(separator: ", ")) (subagents under their main agent, plan limits for desktop sessions).")
+                        .foregroundStyle(.secondary)
+                }
                 HStack {
                     Spacer()
+                    if module.store.hooksInstalled, !module.store.hooksMissing.isEmpty, preview == nil {
+                        Button("Review & Update…", action: showPreview)
+                    }
                     if module.store.hooksInstalled {
                         Button("Remove Hooks") { run { try module.removeHooks() } }
                             .accessibilityHint("Removes Notch's entries from ~/.claude/settings.json after a backup")
@@ -33,7 +40,7 @@ struct AgentsSettingsPane: View {
             } header: {
                 Text("Claude Code")
             } footer: {
-                Text("Notch adds hook entries to ~/.claude/settings.json so it can show agent activity and permission requests. A backup is saved next to settings.json before any change.")
+                Text("Notch adds hook entries to ~/.claude/settings.json so it can show agent activity and permission requests, and names its small plan-limits mod in CLAUDE_CODE_PLUGIN_DIRS so desktop sessions report the 5-hour and weekly limits too. A backup is saved next to settings.json before any change.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }

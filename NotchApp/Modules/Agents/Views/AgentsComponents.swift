@@ -4,10 +4,11 @@ import SwiftUI
 // Pieces shared by the Agents page, Home card, ears and peeks.
 
 extension AgentStatus {
-    /// SPEC §2.2: amber needs you, blue working, green done, grey ring idle (failed = red).
+    /// SPEC §2.2: amber needs you, violet asked you, blue working, green done, grey ring idle (failed = red).
     var dotColor: Color {
         switch self {
         case .needsYou: Theme.Colors.statusNeedsYou
+        case .asked: Theme.Colors.statusAsked
         case .working: Theme.Colors.statusWorking
         case .done: Theme.Colors.statusDone
         case .idle: Theme.Colors.statusIdle
@@ -19,6 +20,7 @@ extension AgentStatus {
     var spokenName: String {
         switch self {
         case .needsYou: "Needs you"
+        case .asked: "Asked you"
         case .working: "Working"
         case .done: "Done"
         case .idle: "Idle"
@@ -211,12 +213,30 @@ enum AgentText {
     }
 
     /// How long an activity lasted: until the next one, or "now" while it's still running.
+    /// "BASH · SWIFT TEST · 3:31 – 3:38" over the activity narrowed to one timeline bar.
+    static func segmentTitle(_ segment: AgentTimeline.Segment) -> String {
+        let format = Date.FormatStyle.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()
+        return "\(segment.label.uppercased()) · \(segment.start.formatted(format)) – \(segment.end.formatted(format))"
+    }
+
     static func took(_ item: AgentActivity, next: AgentActivity?, stillRunning: Bool) -> String {
         guard item.tool != nil else { return "" }
         if stillRunning { return "now" }
         guard let next else { return "" }
         let seconds = max(0, next.time.timeIntervalSince(item.time))
         return seconds < 60 ? "\(Int(seconds))s" : "\(Int(seconds / 60))m"
+    }
+
+    /// A subagent's second line: what it's doing, or how it ended.
+    static func subagentDetail(_ agent: AgentSubagent) -> String {
+        if agent.isRunning { return agent.lastTool ?? agent.task ?? "Starting…" }
+        return agent.result ?? "Done" + (agent.toolCount > 0 ? " · \(agent.toolCount) tool \(agent.toolCount == 1 ? "call" : "calls")" : "")
+    }
+
+    /// "1m 20s", "45s".
+    static func elapsed(from start: Date, to end: Date) -> String {
+        let seconds = Int(max(0, end.timeIntervalSince(start)))
+        return seconds < 60 ? "\(seconds)s" : "\(seconds / 60)m \(seconds % 60)s"
     }
 
     /// "api in 4m: “All 42 tests pass.”" for the away banner.

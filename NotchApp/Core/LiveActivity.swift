@@ -5,14 +5,17 @@ import SwiftUI
 struct LiveActivity: Identifiable {
     /// Lower raw value = higher priority. Fixed order for v1 (SPEC §1.1).
     enum Kind: Int, Comparable, CaseIterable, Sendable {
-        case agentNeedsPermission = 0, agentDone, timer, nowPlaying
+        case agentNeedsPermission = 0, meeting, alert, agentDone, device, timer, nowPlaying
 
         static func < (lhs: Kind, rhs: Kind) -> Bool { lhs.rawValue < rhs.rawValue }
 
         var displayName: String {
             switch self {
             case .agentNeedsPermission: "Agent needs permission"
+            case .meeting: "Meeting starting"
+            case .alert: "Low battery, system alerts"
             case .agentDone: "Agent finished"
+            case .device: "Charging, AirPods"
             case .timer: "Pomodoro running"
             case .nowPlaying: "Now playing"
             }

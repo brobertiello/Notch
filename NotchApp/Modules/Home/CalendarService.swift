@@ -10,6 +10,10 @@ struct CalendarEvent: Equatable, Sendable {
     var isAllDay: Bool
     /// Calendar color as sRGB components (NSColor isn't Sendable).
     var color: RGB?
+    /// EventKit's identifier, for telling occurrences apart.
+    var id = ""
+    /// A Zoom / Meet / Teams / Webex / FaceTime link found in the event.
+    var link: Meetings.Link?
 
     struct RGB: Equatable, Sendable {
         var red: Double, green: Double, blue: Double
@@ -28,8 +32,22 @@ final class CalendarService {
     /// Tomorrow's first event, shown once today has nothing left.
     private(set) var tomorrowEvent: CalendarEvent?
 
+    /// The meeting heads-up showing in the closed notch, if any.
+    private(set) var headsUp: Meetings.HeadsUp?
+    /// How long before a meeting the heads-up shows; nil turns it off. Set by `HomeModule`.
+    @ObservationIgnored var headsUpLead: TimeInterval? {
+        didSet { if headsUpLead != oldValue { updateHeadsUp() } }
+    }
+    @ObservationIgnored var onHeadsUpChange: ((Meetings.HeadsUp?) -> Void)?
+
     @ObservationIgnored private let store = EKEventStore()
     @ObservationIgnored private var changeObserver: NSObjectProtocol?
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+    /// One sleep until the next heads-up starts or ends — not a poll.
+    @ObservationIgnored private var headsUpTask: Task<Void, Never>?
+    @ObservationIgnored private var dismissedHeadsUps: Set<String> = []
+    /// How long after a meeting starts its heads-up stays (unless it ends sooner).
+    private static let headsUpGrace: TimeInterval = 5 * 60
     @ObservationIgnored private var isRequesting = false
     @ObservationIgnored private let now: () -> Date
 
@@ -43,11 +61,54 @@ final class CalendarService {
         changeObserver = NotificationCenter.default.addObserver(forName: .EKEventStoreChanged, object: store, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
+        // Timers don't fire on time across sleep; recheck on wake.
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.updateHeadsUp() }
+        }
+        updateHeadsUp()
     }
 
     func stop() {
         if let changeObserver { NotificationCenter.default.removeObserver(changeObserver) }
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
         changeObserver = nil
+        wakeObserver = nil
+        headsUpTask?.cancel()
+        setHeadsUp(nil)
+    }
+
+    /// Hides the current heads-up for good (swipe or ×).
+    func dismissHeadsUp() {
+        guard let headsUp else { return }
+        dismissedHeadsUps.insert(headsUp.event.key)
+        updateHeadsUp()
+    }
+
+    /// Shows the heads-up that's due, and sleeps until the next change. Never asks for access.
+    private func updateHeadsUp() {
+        headsUpTask?.cancel()
+        guard changeObserver != nil, let lead = headsUpLead, Self.access(for: EKEventStore.authorizationStatus(for: .event)) == .granted else {
+            setHeadsUp(nil)
+            return
+        }
+        let date = now()
+        let events = loadRange(from: date.addingTimeInterval(-Self.headsUpGrace), to: date.addingTimeInterval(lead + 86_400))
+        let next = Meetings.headsUp(in: events, now: date, lead: lead, grace: Self.headsUpGrace, dismissed: dismissedHeadsUps)
+        let due = next.map { $0.showAt <= date } ?? false
+        setHeadsUp(due ? next : nil)
+        guard let next else { return }
+        let wake = due ? next.hideAt : next.showAt
+        headsUpTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(1, wake.timeIntervalSince(date))))
+            guard !Task.isCancelled else { return }
+            self?.updateHeadsUp()
+        }
+    }
+
+    private func setHeadsUp(_ value: Meetings.HeadsUp?) {
+        guard value != headsUp else { return }
+        headsUp = value
+        onHeadsUpChange?(value)
     }
 
     /// Asks for access the first time (from the Home page, so the prompt has context), then
@@ -58,6 +119,7 @@ final class CalendarService {
         case .granted:
             nextEvent = Self.nextEvent(in: loadToday(), now: now())
             tomorrowEvent = nextEvent == nil ? Self.firstEvent(in: loadDay(offset: 1)) : nil
+            updateHeadsUp()
         case .denied:
             nextEvent = nil
             tomorrowEvent = nil
@@ -85,7 +147,11 @@ final class CalendarService {
         guard let date = calendar.date(byAdding: .day, value: offset, to: now()) else { return [] }
         let startOfDay = calendar.startOfDay(for: date)
         guard let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) else { return [] }
-        let predicate = store.predicateForEvents(withStart: startOfDay, end: endOfDay, calendars: nil)
+        return loadRange(from: startOfDay, to: endOfDay)
+    }
+
+    private func loadRange(from start: Date, to end: Date) -> [CalendarEvent] {
+        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
         return store.events(matching: predicate).map { event in
             let color = event.calendar?.color?.usingColorSpace(.sRGB)
             return CalendarEvent(
@@ -93,7 +159,9 @@ final class CalendarService {
                 start: event.startDate,
                 end: event.endDate,
                 isAllDay: event.isAllDay,
-                color: color.map { .init(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent) }
+                color: color.map { .init(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent) },
+                id: event.eventIdentifier ?? "",
+                link: Meetings.link(url: event.url, location: event.location, notes: event.notes)
             )
         }
     }

@@ -7,6 +7,7 @@ struct HookEvent: Sendable {
         case sessionStart = "SessionStart", sessionEnd = "SessionEnd", userPromptSubmit = "UserPromptSubmit"
         case preToolUse = "PreToolUse", permissionRequest = "PermissionRequest", notification = "Notification"
         case stop = "Stop", stopFailure = "StopFailure"
+        case subagentStart = "SubagentStart", subagentStop = "SubagentStop"
     }
 
     let name: Name
@@ -25,6 +26,14 @@ struct HookEvent: Sendable {
     let termProgram: String?
     /// The session's JSONL transcript (context use is read from its tail).
     var transcriptPath: String?
+    /// Set when the event fired inside a subagent (its tool calls), and on SubagentStart/Stop.
+    var agentID: String?
+    var agentType: String?
+    /// SubagentStop (and Stop, where Claude Code sends it): the final reply.
+    var lastAssistantMessage: String?
+    /// PreToolUse of a tool that puts a question to you at the end of a turn (the desktop app's
+    /// wrap-up `ask`).
+    var question: String?
 }
 
 /// Minimal JSON value (Sendable) for passing parts of payloads through untouched.
@@ -72,7 +81,8 @@ enum JSONValue: Sendable, Equatable, Codable {
 
 /// SPEC §2.2 Agents status dot: amber needs you, blue working, green done, grey idle.
 enum AgentStatus: Equatable, Sendable {
-    case needsYou, working, done, idle, failed
+    /// `asked`: the turn ended with a question for you (a reply, not a permission prompt).
+    case needsYou, asked, working, done, idle, failed
 }
 
 /// Where a session runs, from walking Claude's parent processes.
@@ -184,9 +194,32 @@ struct AgentSession: Identifiable, Equatable, Sendable {
     var turnStartedAt: Date?
     /// Claude's process (or its hook shell), to notice sessions that died without SessionEnd.
     var processID: Int32?
+    /// Subagents of the current turn (running ones, and finished ones until the next prompt).
+    var subagents: [AgentSubagent] = []
+    /// Task/Agent tool descriptions waiting for their SubagentStart, oldest first.
+    var queuedTasks: [String] = []
+    /// The question this turn is ending with, once known.
+    var question: String?
 
     /// Folder name of the project (SPEC: "name (project folder)").
     var name: String { (cwd as NSString).lastPathComponent.isEmpty ? cwd : (cwd as NSString).lastPathComponent }
+}
+
+/// A subagent started by a session (SubagentStart … SubagentStop hooks).
+struct AgentSubagent: Identifiable, Equatable, Sendable {
+    let id: String
+    /// "Explore", "general-purpose", a custom agent's name.
+    var type: String
+    /// The Task/Agent tool's description ("Find the hook decoder").
+    var task: String?
+    var isRunning = true
+    var startedAt: Date
+    var finishedAt: Date?
+    /// Its latest tool call ("Grep · HookEvent").
+    var lastTool: String?
+    var toolCount = 0
+    /// The start of its final reply.
+    var result: String?
 }
 
 /// How Notch answers a held permission request.

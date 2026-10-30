@@ -20,7 +20,7 @@ struct NotchRootView: View {
                 PeekView(model: model)
                     .transition(.opacity)
             case .dragTarget:
-                DragTargetView(zone: model.dragZone, notchHeight: model.geometry.notchSize.height)
+                DragTargetView(zones: model.dragZones, zone: model.dragZone, notchHeight: model.geometry.notchSize.height)
                     .transition(.opacity)
             case .expanded:
                 ExpandedPanelView(model: model)

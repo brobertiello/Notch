@@ -649,3 +649,41 @@ a critically damped spring's long tail made closing feel slow); expanding keeps 
   needs a key window.
 - **Timers:** presets ordered by length (5 / 15 / 25) and shown only while stopped; up to 4 timers as
   satellite rings.
+
+## 2026-10-30 — Notices, Agents limits and subagents, clipboard pins, drop zones, lyrics
+
+- **Three new closed-notch priorities.** Meeting (2), alert (3) and device (5) sit between the agent
+  kinds; one shared `Notice` look (icon + title ear, value ear, peek with actions) serves all of them.
+- **Swipe up closes only over the tab bar** of the open panel (pages keep their own scrolling), and a
+  swipe-closed notch doesn't fall back to the hover peek until the pointer leaves.
+- **Meeting heads-up sleeps until it's due** — one `Task.sleep` to the next show/hide time, re-planned on
+  calendar changes and wake. Join links are matched in the event's URL, location and notes.
+- **Busy-app check polls every 30 s** while "Memory pressure and busy apps" is on — a second deliberate
+  exception to "no polling" (CPU time has no change notification). Memory pressure, the charger
+  (`IOPSNotificationCreateRunLoopSource`) and headphones (IOBluetooth connect notifications) are events.
+- **AirPods battery uses undocumented IOBluetooth properties** (`batteryPercentLeft/Right/Case/Single`,
+  looked up by name). Needs the Bluetooth permission (`NSBluetoothAlwaysUsageDescription`).
+- **Plan limits come from a Claude Code mod, not Anthropic's usage endpoint.** The endpoint route (Claude
+  Code's OAuth token from the Keychain) was tried and dropped: the desktop app leaves that Keychain item
+  empty, and a Keychain prompt aimed at Notch comes back after every rebuild. Instead Notch writes a
+  three-file mod (`~/Library/Application Support/Notch/claude-mod/notch-limits`) whose `session.measure`
+  hook saves `rateLimits` to `agents/limits.json`; Notch watches the file with a dispatch source. The mod
+  loads in every session through `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json`'s `env`, added by
+  the hook installer (diff shown, backup first). Mods are early access; if the API changes, the limits
+  just stop updating.
+- **"Asked you" is its own status.** A turn ending with a question isn't done: Stop checks the desktop
+  wrap-up `ask` (seen at its PreToolUse) and the reply's last line (`last_assistant_message`, else the
+  transcript tail). The question is a heuristic for plain replies (last line ends with "?").
+- **Jumping to a desktop session uses the app's own deep link** (`claude://code/continue?session=<id>`,
+  found in the app's code, undocumented). It only takes the app's own `local_…` id, so Notch looks it up
+  from the hooks' `session_id` in the app's session records (`claude-code-sessions/**/local_*.json`,
+  `cliSessionId` → `sessionId`, read-only). A session not found there just brings the app forward.
+- **No "while you were away" bar on the Agents page**: the NEEDS YOU / YOUR TURN groups already say it.
+  Home's agents card keeps the one-line summary.
+- **Subagents need SubagentStart/SubagentStop hooks.** The installer now adds only events missing from an
+  existing install (Settings › Agents › Review & Update), still after showing the diff and backing up.
+  Without them, subagents still appear from the `agent_id` on their tool calls but never finish.
+- **Clipboard pins don't count toward the 50-item cap** and survive Clear. Formatted text (RTF ≤ 1 MB) is
+  kept per item in `ClipboardImages/<id>.rtf` (owner-only, no backups), never for secret-looking items.
+- **Lyrics from LRCLIB** (open database, no account): exact match first, then the best search result
+  within 3 s of the song's length. Spotify and Apple Music don't expose lyrics to other apps.

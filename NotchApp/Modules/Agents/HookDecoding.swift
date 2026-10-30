@@ -23,8 +23,27 @@ enum HookDecoding {
             receivedAt: now,
             claudePID: request.headers["x-notch-parent-pid"].flatMap { Int32($0) },
             termProgram: request.headers["x-notch-term"].flatMap { $0.isEmpty ? nil : $0 },
-            transcriptPath: json["transcript_path"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+            transcriptPath: json["transcript_path"]?.string.flatMap { $0.isEmpty ? nil : $0 },
+            agentID: json["agent_id"]?.string.flatMap { $0.isEmpty ? nil : $0 },
+            agentType: json["agent_type"]?.string.flatMap { $0.isEmpty ? nil : $0 },
+            lastAssistantMessage: json["last_assistant_message"]?.string.flatMap { $0.isEmpty ? nil : $0 },
+            question: toolName.flatMap { $0.hasSuffix("wrap_up") ? json["tool_input"]?["ask"]?.string : nil }.flatMap { $0.isEmpty ? nil : $0 }
         )
+    }
+
+    /// The question a reply ends with ("…? ", the last sentence of its last line), or nil.
+    static func trailingQuestion(_ text: String?) -> String? {
+        guard let text else { return nil }
+        let lastLine = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.last { !$0.isEmpty } ?? ""
+        let stripped = lastLine.trimmingCharacters(in: CharacterSet(charactersIn: "*_` "))
+        guard stripped.hasSuffix("?") else { return nil }
+        // The last sentence: after the previous ". ", "! " or "? ".
+        var start = stripped.startIndex
+        for marker in [". ", "! ", "? "] {
+            if let range = stripped.dropLast().range(of: marker, options: .backwards), range.upperBound > start { start = range.upperBound }
+        }
+        let sentence = String(stripped[start...])
+        return sentence.count > 140 ? String(sentence.prefix(139)) + "…" : sentence
     }
 
     /// One line describing what a tool call does ("npm test", "Sources/App.swift").

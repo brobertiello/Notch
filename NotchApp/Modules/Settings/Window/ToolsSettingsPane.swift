@@ -7,6 +7,7 @@ struct ToolsSettingsPane: View {
 
     @AppStorage(ToolsModule.soundKey) private var pomodoroSound = true
     @State private var confirmClear = false
+    @AppStorage(ClipboardHistory.plainTextKey) private var plainText = false
 
     var body: some View {
         Form {
@@ -47,13 +48,14 @@ struct ToolsSettingsPane: View {
 
             Section {
                 Toggle("Pause history", isOn: $clipboard.isPaused)
+                Toggle("Always paste as plain text", isOn: $plainText)
                 LabeledContent("Saved items", value: "\(clipboard.items.count)")
                 Button("Clear History…", role: .destructive) { confirmClear = true }
                     .disabled(clipboard.items.isEmpty)
                     .confirmationDialog("Clear clipboard history?", isPresented: $confirmClear) {
                         Button("Clear History", role: .destructive) { clipboard.clear() }
                     } message: {
-                        Text("This can’t be undone.")
+                        Text("Pinned items are kept. This can’t be undone.")
                     }
             } header: {
                 Text("Clipboard history")

@@ -12,6 +12,8 @@ final class NotchViewModel {
     var selectedTab: ModuleID = .home
     /// Drop zone under the cursor while a file drag is over the drag target.
     var dragZone: DropZone?
+    /// The zones offered for the current drag, left to right.
+    var dragZones: [DropZone] = [.keepOnShelf, .airDrop]
     private(set) var geometry: NotchGeometry
 
     let registry: ModuleRegistry

@@ -18,18 +18,15 @@ struct AgentsPage: View {
                                    title: "No Claude Code sessions yet",
                                    detail: store.hooksInstalled ? "Start claude in a terminal — sessions show up here" : installHint)
             } else {
-                HStack(alignment: .top, spacing: Theme.Spacing.lg) {
+                // Every live agent and its subagents on the left; the selected agent's timeline and
+                // activity in the middle; account-wide limits and the agent's totals on the right.
+                HStack(alignment: .top, spacing: Theme.Spacing.md) {
                     AgentSessionList(store: store, selectedID: selectedSession?.id)
                         .frame(width: Theme.Size.agentsSessionListWidth)
                         .frame(maxHeight: .infinity, alignment: .top)
                     VStack(spacing: Theme.Spacing.md) {
-                        if !store.finishedWhileAway.isEmpty {
-                            AgentAwayBanner(store: store)
-                        }
                         if let request = selectedRequest {
                             AgentPermissionCard(request: request, store: store) { requestID = $0 }
-                        } else if store.finishedWhileAway.isEmpty {
-                            AgentNoRequestsCard(lastDecision: store.lastDecision)
                         }
                         if let session = selectedSession {
                             AgentSessionDetails(session: session, store: store)
@@ -38,6 +35,15 @@ struct AgentsPage: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    VStack(spacing: Theme.Spacing.md) {
+                        AgentPlanLimits(limits: store.limits)
+                        if let session = selectedSession {
+                            AgentContextCard(usage: session.usage)
+                            AgentTotalsCard(session: session)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: Theme.Size.agentsRailWidth)
                 }
             }
         }
@@ -71,6 +77,7 @@ enum AgentSessionGroups {
     static func group(_ sessions: [AgentSession]) -> [(title: String, sessions: [AgentSession])] {
         let order: [(String, (AgentStatus) -> Bool)] = [
             ("NEEDS YOU", { $0 == .needsYou }),
+            ("YOUR TURN", { $0 == .asked }),
             ("WORKING", { $0 == .working }),
             ("DONE", { $0 == .done || $0 == .failed }),
             ("IDLE", { $0 == .idle }),
@@ -101,6 +108,9 @@ private struct AgentSessionList: View {
                         ForEach(group.sessions) { session in
                             AgentSessionRow(session: session, isSelected: session.id == selectedID, now: context.date) {
                                 store.selectedSessionID = session.id
+                            }
+                            if !session.subagents.isEmpty {
+                                AgentSubagentList(agents: session.subagents, now: context.date)
                             }
                         }
                     }
@@ -162,36 +172,57 @@ private struct AgentSessionRow: View {
     }
 }
 
-// MARK: Away banner
-
-/// "2 finished while you were away · api in 4m: “All 42 tests pass.” · docs in 1m".
-private struct AgentAwayBanner: View {
-    let store: AgentStore
+/// A session's subagents, under its row: a guide line, then one row each.
+private struct AgentSubagentList: View {
+    let agents: [AgentSubagent]
+    let now: Date
 
     var body: some View {
-        let tasks = store.finishedWhileAway
-        HStack(spacing: Theme.Spacing.md) {
-            AgentStatusDot(status: tasks.contains(where: \.failed) ? .failed : .done)
-            (Text("\(tasks.count) finished while you were away").fontWeight(.semibold)
-                + Text(" · " + tasks.map(AgentText.awaySummary).joined(separator: " · ")).foregroundColor(Theme.Colors.textTertiary))
-                .font(Theme.Fonts.small)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .help(tasks.map { "\($0.sessionName): \($0.summary)" + ($0.message.map { " — \($0)" } ?? "") }.joined(separator: "\n"))
-            Button("Got it") { store.dismissFinished() }
-                .buttonStyle(AgentsButtonStyle(foreground: Theme.Colors.textSecondary, font: Theme.Fonts.caption,
-                                               paddingV: Theme.Spacing.xs, paddingH: Theme.Spacing.md))
-                .fixedSize()
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            ForEach(agents) { agent in
+                HStack(alignment: .top, spacing: Theme.Size.agentsItemGap) {
+                    AgentStatusDot(status: agent.isRunning ? .working : .done)
+                        .padding(.top, 3)
+                    VStack(alignment: .leading, spacing: 1) {
+                        HStack(spacing: Theme.Spacing.xs) {
+                            Text(agent.type)
+                                .font(Theme.Fonts.ui(Theme.FontSize.caption, weight: .semibold))
+                                .foregroundStyle(agent.isRunning ? Theme.Colors.textPrimary : Theme.Colors.textSecondary)
+                            if let task = agent.task {
+                                Text(task)
+                                    .font(Theme.Fonts.caption)
+                                    .foregroundStyle(Theme.Colors.textSecondary)
+                            }
+                            Spacer(minLength: Theme.Spacing.xs)
+                            // Running: its age (the list redraws each minute); finished: how long it took.
+                            Text(agent.finishedAt.map { AgentText.elapsed(from: agent.startedAt, to: $0) } ?? AgentText.age(since: agent.startedAt, now: now))
+                                .font(Theme.Fonts.mono(Theme.FontSize.micro))
+                                .foregroundStyle(Theme.Colors.textTertiary)
+                        }
+                        Text(AgentText.subagentDetail(agent))
+                            .font(agent.isRunning ? Theme.Fonts.mono(Theme.FontSize.micro) : Theme.Fonts.ui(Theme.FontSize.micro))
+                            .foregroundStyle(agent.isRunning ? Theme.Colors.agentsCommandText : Theme.Colors.textTertiary)
+                            .truncationMode(.middle)
+                    }
+                    .lineLimit(1)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Subagent \(agent.type), \(agent.isRunning ? "running" : "finished"), \(AgentText.subagentDetail(agent))")
+            }
         }
-        .padding(.vertical, Theme.Spacing.sm)
-        .padding(.leading, Theme.Spacing.lg)
-        .padding(.trailing, Theme.Spacing.sm)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Colors.agentsRowBg))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Finished while you were away")
+        .padding(.leading, Theme.Size.agentsSubagentIndent)
+        .padding(.trailing, Theme.Spacing.md)
+        .overlay(alignment: .leading) {
+            Rectangle()
+                .fill(Theme.Colors.track)
+                .frame(width: 1)
+                .padding(.leading, Theme.Spacing.md)
+                .padding(.vertical, Theme.Spacing.xs)
+        }
     }
 }
+
+// MARK: Away banner
 
 // MARK: Permission request
 
@@ -315,72 +346,153 @@ private struct AgentHoldCountdown: View {
     }
 }
 
-private struct AgentNoRequestsCard: View {
-    let lastDecision: String?
-
-    var body: some View {
-        HStack(spacing: Theme.Spacing.lg) {
-            Image(systemName: "checkmark")
-                .font(Theme.Fonts.ui(Theme.FontSize.headline, weight: .semibold))
-                .foregroundStyle(Theme.Colors.statusDone)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Theme.Size.tabGap) {
-                Text("No pending requests")
-                    .font(Theme.Fonts.ui(Theme.FontSize.section, weight: .semibold))
-                Text(lastDecision ?? "All sessions are running on their own")
-                    .font(Theme.Fonts.small)
-                    .foregroundStyle(Theme.Colors.textTertiary)
-            }
-            .lineLimit(1)
-            Spacer(minLength: 0)
-        }
-        .padding(Theme.Size.agentsCardPadding)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: Theme.Size.agentsSectionRadius, style: .continuous).fill(Theme.Colors.surface))
-        .accessibilityElement(children: .combine)
-    }
-}
-
 // MARK: Session details
 
 private struct AgentSessionDetails: View {
     let session: AgentSession
     let store: AgentStore
+    /// The timeline bar the activity is narrowed to.
+    @State private var selection: String?
 
     var body: some View {
-        HStack(alignment: .top, spacing: Theme.Size.agentsDetailsGap) {
+        TimelineView(.periodic(from: .now, by: Theme.Motion.noticeTick)) { context in
+            let timeline = AgentTimeline.build(session, now: context.date)
+            let segment = selection.flatMap(timeline.segment)
             VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
-                HStack(spacing: Theme.Spacing.sm) {
-                    Text("\(session.name) · live")
-                        .font(Theme.Fonts.small)
-                        .foregroundStyle(Theme.Colors.textTertiary)
-                        .lineLimit(1)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer(minLength: Theme.Spacing.sm)
-                    Button {
-                        store.jump(to: session)
-                    } label: {
-                        Label("Jump to terminal", systemImage: "arrow.up.right")
-                            .labelStyle(TrailingIconLabelStyle())
-                    }
-                    .buttonStyle(AgentsButtonStyle(foreground: Theme.Colors.textSecondary, font: Theme.Fonts.caption,
-                                                   paddingV: Theme.Spacing.xs, paddingH: Theme.Spacing.md))
-                    .fixedSize()
-                    .accessibilityLabel("Jump to \(session.name) in \(session.host?.name ?? "terminal")")
+                header(now: context.date)
+                if session.status == .asked, let question = session.question {
+                    AgentQuestionStrip(question: question, since: session.lastEventAt, now: context.date,
+                                       jumpLabel: AgentHosts.jumpLabel(session.host)) { store.jump(to: session) }
                 }
-                AgentToolTail(session: session)
+                AgentTimelineView(timeline: timeline, selection: $selection)
+                AgentTimelineLegend()
+                Rectangle().fill(Theme.Colors.divider).frame(height: 1)
+                activityHeader(segment)
+                if let segment, segment.id.hasPrefix("sub-"),
+                   let agent = session.subagents.first(where: { "sub-\($0.id)" == segment.id }) {
+                    AgentSubagentDetail(agent: agent, now: context.date)
+                    Spacer(minLength: 0)
+                } else {
+                    AgentToolTail(session: session, items: AgentTimeline.activity(session, in: segment))
+                }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            AgentGauges(usage: session.usage, limits: store.limits)
-                .frame(width: Theme.Size.agentsGaugesWidth)
-                .padding(.leading, Theme.Size.agentsDetailsGap)
-                .overlay(alignment: .leading) { Rectangle().fill(Theme.Colors.divider).frame(width: 1) }
         }
         .padding(Theme.Spacing.lg)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: Theme.Size.agentsSectionRadius, style: .continuous).fill(Theme.Colors.surface))
+        .onChange(of: session.id) { selection = nil }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Session details")
+    }
+
+    private func header(now: Date) -> some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            AgentStatusDot(status: session.status)
+            Text(session.name)
+                .font(Theme.Fonts.ui(Theme.FontSize.section, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            Text([session.host?.name, AgentText.age(since: session.startedAt, now: now), session.usage.model].compactMap { $0 }.joined(separator: " · "))
+                .font(Theme.Fonts.caption)
+                .foregroundStyle(Theme.Colors.textTertiary)
+            Spacer(minLength: Theme.Spacing.sm)
+            Button {
+                store.jump(to: session)
+            } label: {
+                Label(AgentHosts.jumpLabel(session.host), systemImage: "arrow.up.right")
+                    .labelStyle(TrailingIconLabelStyle())
+            }
+            .buttonStyle(AgentsButtonStyle(foreground: Theme.Colors.textSecondary, font: Theme.Fonts.caption,
+                                           paddingV: Theme.Spacing.xs, paddingH: Theme.Spacing.md))
+            .fixedSize()
+            .accessibilityLabel("Jump to \(session.name) in \(session.host?.name ?? "terminal")")
+        }
+        .lineLimit(1)
+    }
+
+    private func activityHeader(_ segment: AgentTimeline.Segment?) -> some View {
+        HStack(spacing: Theme.Spacing.sm) {
+            Text(segment.map { AgentText.segmentTitle($0) } ?? "ACTIVITY")
+                .font(Theme.Fonts.ui(Theme.FontSize.micro, weight: .semibold))
+                .tracking(Theme.Size.agentsCaptionTracking)
+                .foregroundStyle(Theme.Colors.textTertiary)
+                .lineLimit(1)
+            Spacer(minLength: Theme.Spacing.sm)
+            if segment != nil {
+                Button("Show all") { selection = nil }
+                    .buttonStyle(.plain)
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.textSecondary)
+            } else {
+                Text("Click a bar to narrow it")
+                    .font(Theme.Fonts.ui(Theme.FontSize.micro))
+                    .foregroundStyle(Theme.Colors.textTertiary)
+            }
+        }
+    }
+}
+
+/// "Commit and push this batch?" with the way to answer it.
+private struct AgentQuestionStrip: View {
+    let question: String
+    let since: Date
+    let now: Date
+    let jumpLabel: String
+    let answer: () -> Void
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.md) {
+            Image(systemName: "questionmark.bubble.fill")
+                .foregroundStyle(Theme.Colors.statusAsked)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(question)
+                    .font(Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold))
+                    .lineLimit(2)
+                Text(AgentText.age(since: since, now: now) == "now" ? "Asked just now" : "Asked \(AgentText.age(since: since, now: now)) ago")
+                    .font(Theme.Fonts.ui(Theme.FontSize.micro))
+                    .foregroundStyle(Theme.Colors.textSecondary)
+            }
+            Spacer(minLength: Theme.Spacing.sm)
+            Button("Answer ↗", action: answer)
+                .help(jumpLabel)
+                .buttonStyle(AgentsButtonStyle(fill: Theme.Colors.statusAsked, foreground: Theme.Colors.textOnAccent,
+                                               font: Theme.Fonts.ui(Theme.FontSize.caption, weight: .semibold),
+                                               paddingV: Theme.Spacing.xs, paddingH: Theme.Spacing.md))
+                .fixedSize()
+        }
+        .padding(Theme.Spacing.md)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Colors.statusAsked.opacity(0.1)))
+        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).strokeBorder(Theme.Colors.statusAsked.opacity(0.3)))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A subagent picked on the timeline: its task, how long it ran, and what it found.
+private struct AgentSubagentDetail: View {
+    let agent: AgentSubagent
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            HStack(spacing: Theme.Spacing.sm) {
+                AgentStatusDot(status: agent.isRunning ? .working : .done)
+                Text(agent.type).font(Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold))
+                if let task = agent.task { Text(task).font(Theme.Fonts.small).foregroundStyle(Theme.Colors.textSecondary) }
+                Spacer(minLength: Theme.Spacing.sm)
+                Text(AgentText.elapsed(from: agent.startedAt, to: agent.finishedAt ?? now) + " · \(agent.toolCount) calls")
+                    .font(Theme.Fonts.mono(Theme.FontSize.micro))
+                    .foregroundStyle(Theme.Colors.textTertiary)
+            }
+            .lineLimit(1)
+            Text(agent.isRunning ? (agent.lastTool ?? "Starting…") : (agent.result ?? "Finished"))
+                .font(agent.isRunning ? Theme.Fonts.mono(Theme.FontSize.caption) : Theme.Fonts.small)
+                .foregroundStyle(agent.isRunning ? Theme.Colors.agentsCommandText : Theme.Colors.textSecondary)
+                .lineLimit(4)
+        }
+        .padding(Theme.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Colors.agentsRowBg))
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -388,9 +500,10 @@ private struct AgentSessionDetails: View {
 /// (until the next event); other events as text.
 private struct AgentToolTail: View {
     let session: AgentSession
+    /// Newest first (all of it, or one timeline bar's stretch).
+    let items: [AgentActivity]
 
     var body: some View {
-        let items = session.recent.sorted { $0.time > $1.time }
         if items.isEmpty {
             Text("No activity yet")
                 .font(Theme.Fonts.small)
@@ -414,7 +527,7 @@ private struct AgentToolTail: View {
                                 Text(tool)
                                     .font(Theme.Fonts.mono(Theme.FontSize.caption))
                                     .foregroundStyle(Theme.Colors.textSecondary)
-                                    .frame(width: Theme.Size.agentsToolNameWidth, alignment: .leading)
+                                    .frame(width: Theme.Size.agentsToolNameWideWidth, alignment: .leading)
                                 Text(item.detail ?? "")
                                     .font(Theme.Fonts.mono(Theme.FontSize.caption))
                                     .foregroundStyle(Theme.Colors.agentsCommandText)
@@ -444,44 +557,90 @@ private struct AgentToolTail: View {
     }
 }
 
-/// Context as a ring, then the 5-hour and weekly limits as bars, and the cost when known.
-private struct AgentGauges: View {
+/// The selected agent's context window as a ring.
+private struct AgentContextCard: View {
     let usage: AgentUsage
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.md) {
+            ZStack {
+                PomodoroRing(fraction: (usage.contextPercent ?? 0) / 100, diameter: Theme.Size.agentsContextRing,
+                             lineWidth: Theme.Size.agentsGaugeHeight + 1, color: Theme.Colors.statusWorking)
+                Text(AgentText.percent(usage.contextPercent))
+                    .font(Theme.Fonts.mono(Theme.FontSize.micro))
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Context").font(Theme.Fonts.caption)
+                if let tokens = AgentText.tokens(usage) {
+                    Text(tokens).font(Theme.Fonts.ui(Theme.FontSize.micro)).foregroundStyle(Theme.Colors.textTertiary)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .foregroundStyle(Theme.Colors.textSecondary)
+        .lineLimit(1)
+        .padding(Theme.Spacing.md)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.innerCard, style: .continuous).fill(Theme.Colors.agentsRowBg))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Context")
+        .accessibilityValue(usage.contextPercent == nil ? "unknown" : "\(AgentText.percent(usage.contextPercent)) used")
+    }
+}
+
+/// The selected agent's totals: cost (when the status line reports it), files touched this turn,
+/// tool calls and subagents seen.
+private struct AgentTotalsCard: View {
+    let session: AgentSession
+
+    var body: some View {
+        VStack(spacing: Theme.Spacing.sm) {
+            if let cost = session.usage.costUSD { row("Cost", AgentText.cost(cost)) }
+            row("Files this turn", "\(session.filesTouched.count)")
+            row("Tool calls", "\(session.recent.filter { $0.tool != nil }.count)")
+            row("Subagents", "\(session.subagents.count)")
+        }
+        .font(Theme.Fonts.caption)
+        .foregroundStyle(Theme.Colors.textSecondary)
+        .padding(Theme.Spacing.md)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.innerCard, style: .continuous).fill(Theme.Colors.agentsRowBg))
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: Theme.Spacing.xs)
+            Text(value).font(Theme.Fonts.mono(Theme.FontSize.caption)).foregroundStyle(Theme.Colors.textPrimary)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The account's 5-hour and weekly limits, at the top of the right rail: they apply to every session.
+private struct AgentPlanLimits: View {
     let limits: AgentLimits?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.md) {
-            HStack(spacing: Theme.Spacing.md) {
-                ZStack {
-                    PomodoroRing(fraction: (usage.contextPercent ?? 0) / 100, diameter: Theme.Size.agentsContextRing,
-                                 lineWidth: Theme.Size.agentsGaugeHeight + 1, color: Theme.Colors.statusWorking)
-                    Text(AgentText.percent(usage.contextPercent))
-                        .font(Theme.Fonts.mono(Theme.FontSize.micro))
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Context").font(Theme.Fonts.caption)
-                    if let tokens = AgentText.tokens(usage) {
-                        Text(tokens).font(Theme.Fonts.ui(Theme.FontSize.micro)).foregroundStyle(Theme.Colors.textTertiary)
-                    }
-                }
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Context")
-            .accessibilityValue(usage.contextPercent == nil ? "unknown" : "\(AgentText.percent(usage.contextPercent)) used")
+        VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            Text("PLAN LIMITS")
+                .font(Theme.Fonts.ui(Theme.FontSize.micro, weight: .semibold))
+                .tracking(Theme.Size.agentsCaptionTracking)
+                .foregroundStyle(Theme.Colors.textTertiary)
+                .accessibilityAddTraits(.isHeader)
             bar("5-hour", value: limits?.fiveHourPercent, detail: AgentText.resets(limits?.fiveHourResetsAt))
             bar("Weekly", value: limits?.sevenDayPercent, detail: AgentText.resets(limits?.sevenDayResetsAt))
-            if let cost = usage.costUSD {
-                HStack {
-                    Text("Session cost")
-                    Spacer(minLength: Theme.Spacing.xs)
-                    Text(AgentText.cost(cost)).font(Theme.Fonts.mono(Theme.FontSize.caption)).foregroundStyle(Theme.Colors.textPrimary)
-                }
-                .accessibilityElement(children: .combine)
+            if limits == nil {
+                Text("Waiting for a reading")
+                    .font(Theme.Fonts.ui(Theme.FontSize.micro))
+                    .foregroundStyle(Theme.Colors.textTertiary)
             }
         }
         .font(Theme.Fonts.caption)
         .foregroundStyle(Theme.Colors.textSecondary)
         .lineLimit(1)
+        .padding(Theme.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.innerCard, style: .continuous).fill(Theme.Colors.agentsRowBg))
     }
 
     private func bar(_ title: String, value: Double?, detail: String?) -> some View {
@@ -493,7 +652,8 @@ private struct AgentGauges: View {
                     .font(Theme.Fonts.mono(Theme.FontSize.caption))
                     .foregroundStyle(value == nil ? Theme.Colors.textTertiary : Theme.Colors.textPrimary)
             }
-            ProgressLine(fraction: (value ?? 0) / 100, height: Theme.Size.agentsGaugeHeight, fill: Theme.Colors.textPrimary)
+            ProgressLine(fraction: (value ?? 0) / 100, height: Theme.Size.agentsGaugeHeight,
+                         fill: (value ?? 0) >= 95 ? Theme.Colors.statusFailed : (value ?? 0) >= 80 ? Theme.Colors.statusNeedsYou : Theme.Colors.textPrimary)
             if let detail {
                 Text(detail).font(Theme.Fonts.ui(Theme.FontSize.micro)).foregroundStyle(Theme.Colors.textTertiary)
             }
