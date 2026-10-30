@@ -301,6 +301,7 @@ struct ThemeTests {
         "size.clipboard.thumbnailRadius": Theme.Size.clipboardThumbnailRadius,
         "size.agents.sessionListWidth": Theme.Size.agentsSessionListWidth,
         "size.agents.railWidth": Theme.Size.agentsRailWidth,
+        "size.agents.homeLimitBarWidth": Theme.Size.agentsHomeLimitBarWidth,
         "size.agents.laneLabelWidth": Theme.Size.agentsLaneLabelWidth,
         "size.agents.laneHeight": Theme.Size.agentsLaneHeight,
         "size.agents.barHeight": Theme.Size.agentsBarHeight,

@@ -72,6 +72,9 @@ final class ClipboardHistory {
     private(set) var items: [ClipboardItem] = []
     /// Shows "Copied" on this item for `Theme.Motion.copiedFlash`.
     private(set) var copiedItemID: UUID?
+    /// That copy was plain text on purpose (⇧-click, the menu, or formatting dropped by Settings):
+    /// the row says "Plain Copied".
+    private(set) var copiedPlain = false
     var isPaused: Bool {
         didSet {
             UserDefaults.standard.set(isPaused, forKey: Self.pausedKey)
@@ -326,13 +329,15 @@ final class ClipboardHistory {
             pasteboard.setString(item.text, forType: .string)
         }
         lastChangeCount = pasteboard.changeCount // our own write: don't capture it
+        let isText = item.kind == .text || item.kind == .code
+        let droppedFormatting = isText && item.richText != nil && UserDefaults.standard.bool(forKey: Self.plainTextKey)
         if let data = item.imageData { writeImage(data, for: item.id) }
         items = Self.inserting(ClipboardItem(id: item.id, kind: item.kind, text: item.text, sourceApp: item.sourceApp,
                                              copiedAt: Date(), imageData: item.imageData, isSensitive: item.isSensitive,
                                              isPinned: item.isPinned, richText: item.richText),
                                into: items, limit: Self.limit)
         save()
-        flashCopied(item.id)
+        flashCopied(item.id, plain: isText && (plain || droppedFormatting))
     }
 
     /// Copies it, then pastes into the frontmost app (⌥-click) by posting ⌘V. Needs
@@ -405,8 +410,9 @@ final class ClipboardHistory {
         return image
     }
 
-    private func flashCopied(_ id: UUID) {
+    private func flashCopied(_ id: UUID, plain: Bool) {
         copiedItemID = id
+        copiedPlain = plain
         copiedFlashTask?.cancel()
         copiedFlashTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Theme.Motion.copiedFlash))

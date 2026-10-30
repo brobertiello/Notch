@@ -161,7 +161,7 @@ private struct ClipboardRow: View {
                         .foregroundStyle(Theme.Colors.accent)
                         .accessibilityHidden(true)
                 }
-                Text(isCopied ? "Copied" : tag)
+                Text(isCopied ? (history.copiedPlain ? "Plain Copied" : "Copied") : tag)
                     .font(Theme.Fonts.ui(Theme.FontSize.micro))
                     .foregroundStyle(isCopied ? Theme.Colors.statusDone : Theme.Colors.textTertiary)
                     .lineLimit(1)
@@ -176,7 +176,7 @@ private struct ClipboardRow: View {
         .buttonStyle(ToolsPlainButtonStyle())
         .help(String(item.text.prefix(Self.previewLimit)))
         .accessibilityLabel("\(item.isPinned ? "Pinned " : "")\(kindName), \(preview)")
-        .accessibilityValue(isCopied ? "Copied" : (item.sourceApp.map { "from \($0)" } ?? ""))
+        .accessibilityValue(isCopied ? (history.copiedPlain ? "Copied as plain text" : "Copied") : (item.sourceApp.map { "from \($0)" } ?? ""))
         .accessibilityHint("Copies it. Option-click pastes into the front app.")
         .accessibilityAction(named: "Paste") { history.paste(item) }
         .accessibilityAction(named: item.isPinned ? "Unpin" : "Pin") { history.togglePin(item.id) }

@@ -19,6 +19,9 @@ struct AgentsHomeCard: View {
                     if let request = store.pending.first {
                         AgentsHomePendingRow(request: request, store: store)
                             .padding(.bottom, Theme.Spacing.xs)
+                    } else if let asked = askedSession {
+                        AgentsHomeAskedRow(session: asked, store: store)
+                            .padding(.bottom, Theme.Spacing.xs)
                     } else if !store.finishedWhileAway.isEmpty {
                         AgentsHomeAwayRow(store: store)
                             .padding(.bottom, Theme.Spacing.xs)
@@ -26,7 +29,10 @@ struct AgentsHomeCard: View {
                     TimelineView(.everyMinute) { context in
                         VStack(spacing: 0) {
                             ForEach(listedSessions) { session in
-                                AgentsHomeSessionRow(session: session, now: context.date)
+                                AgentsHomeSessionRow(session: session, now: context.date) {
+                                    store.selectedSessionID = session.id
+                                    NotchCommands.open(.agents)
+                                }
                             }
                         }
                     }
@@ -43,30 +49,81 @@ struct AgentsHomeCard: View {
             Text("Claude agents")
                 .font(Theme.Fonts.ui(Theme.FontSize.body, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: Theme.Spacing.sm)
-            Text(summary)
+            Text(store.sessions.count == 1 ? "1 session" : "\(store.sessions.count) sessions")
                 .font(Theme.Fonts.caption)
                 .foregroundStyle(Theme.Colors.textTertiary)
+            Spacer(minLength: Theme.Spacing.sm)
+            if let limits = store.limits {
+                AgentsHomeLimit(title: "5h", percent: limits.fiveHourPercent)
+                AgentsHomeLimit(title: "Week", percent: limits.sevenDayPercent)
+            }
         }
         .lineLimit(1)
     }
 
-    /// "3 sessions · 5h 38% · week 17%" (limits omitted while unknown).
-    private var summary: String {
-        let count = store.sessions.count
-        var parts = [count == 1 ? "1 session" : "\(count) sessions"]
-        if let fiveHour = store.limits?.fiveHourPercent { parts.append("5h \(AgentText.percent(fiveHour))") }
-        if let sevenDay = store.limits?.sevenDayPercent { parts.append("week \(AgentText.percent(sevenDay))") }
-        return parts.joined(separator: " · ")
-    }
+    /// The most recent turn that ended asking you something (shown when no request is pending).
+    private var askedSession: AgentSession? { store.sessions.first { $0.status == .asked } }
 
-    /// Three most recent sessions; with a request pending, two besides the one asking (as in the
-    /// prototype), so the card keeps its 200 pt height.
+    /// What needs you first (the Agents page's groups, in order), skipping the session in the row
+    /// above; three rows, or two under a request or question, so the card keeps its 200 pt height.
     private var listedSessions: [AgentSession] {
-        guard let request = store.pending.first else {
-            return Array(store.sessions.prefix(store.finishedWhileAway.isEmpty ? 3 : 2))
+        let shown = store.pending.first?.sessionID ?? askedSession?.id
+        let ordered = AgentSessionGroups.group(store.sessions).flatMap(\.sessions).filter { $0.id != shown }
+        let hasTopRow = store.pending.first != nil || askedSession != nil || !store.finishedWhileAway.isEmpty
+        return Array(ordered.prefix(hasTopRow ? 2 : 3))
+    }
+}
+
+/// "5h ▬▬ 38%": a plan limit as a small meter, amber from 80 %, red from 95 %.
+private struct AgentsHomeLimit: View {
+    let title: String
+    let percent: Double?
+
+    var body: some View {
+        let value = percent ?? 0
+        HStack(spacing: Theme.Spacing.xs) {
+            Text(title)
+                .foregroundStyle(Theme.Colors.textTertiary)
+            ProgressLine(fraction: value / 100, height: Theme.Size.agentsGaugeHeight,
+                         fill: value >= 95 ? Theme.Colors.statusFailed : value >= 80 ? Theme.Colors.statusNeedsYou : Theme.Colors.textSecondary)
+                .frame(width: Theme.Size.agentsHomeLimitBarWidth)
+            Text(AgentText.percent(percent))
+                .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                .foregroundStyle(value >= 80 ? Theme.Colors.statusNeedsYou : Theme.Colors.textSecondary)
         }
-        return Array(store.sessions.filter { $0.id != request.sessionID }.prefix(2))
+        .font(Theme.Fonts.caption)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title == "5h" ? "5-hour limit" : "Weekly limit")
+        .accessibilityValue("\(AgentText.percent(percent)) used")
+    }
+}
+
+/// "● notch · Commit and push this batch?  [Answer ↗]" — a turn that ended with a question.
+private struct AgentsHomeAskedRow: View {
+    let session: AgentSession
+    let store: AgentStore
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.md) {
+            AgentStatusDot(status: .asked)
+            Text("\(Text(session.name).fontWeight(.semibold))\(Text(" · \(session.question ?? "Asked you something")").foregroundStyle(Theme.Colors.textSecondary))")
+                .font(Theme.Fonts.small)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Answer ↗") { store.jump(to: session) }
+                .buttonStyle(AgentsButtonStyle(fill: Theme.Colors.statusAsked, foreground: Theme.Colors.textOnAccent,
+                                               font: Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold),
+                                               paddingV: Theme.Size.agentsHomeButtonPaddingV,
+                                               paddingH: Theme.Spacing.md, radius: Theme.Radius.control))
+                .fixedSize()
+                .help(AgentHosts.jumpLabel(session.host))
+        }
+        .padding(.vertical, Theme.Size.rowPaddingV)
+        .padding(.horizontal, Theme.Spacing.md)
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Colors.statusAsked.opacity(0.12)))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(session.name) asked you something")
     }
 }
 
@@ -150,25 +207,39 @@ private struct AgentsHomeAwayRow: View {
 private struct AgentsHomeSessionRow: View {
     let session: AgentSession
     let now: Date
+    /// Opens it on the Agents page.
+    let open: () -> Void
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.md) {
-            AgentStatusDot(status: session.status)
-            Text(session.name)
-                .fontWeight(.semibold)
-                .frame(width: Theme.Size.agentsHomeNameWidth, alignment: .leading)
-            Text(session.statusText)
-                .foregroundStyle(Theme.Colors.textTertiary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Text(AgentText.age(since: session.startedAt, now: now))
-                .font(Theme.Fonts.mono(Theme.FontSize.caption))
-                .foregroundStyle(Theme.Colors.textTertiary)
+        let running = session.subagents.filter(\.isRunning).count
+        Button(action: open) {
+            HStack(spacing: Theme.Spacing.md) {
+                AgentStatusDot(status: session.status)
+                Text(session.name)
+                    .fontWeight(.semibold)
+                    .frame(width: Theme.Size.agentsHomeNameWidth, alignment: .leading)
+                Text(session.statusText)
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if running > 0 {
+                    Text("↳ \(running)")
+                        .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                        .foregroundStyle(Theme.Colors.statusWorking)
+                        .help(running == 1 ? "1 subagent running" : "\(running) subagents running")
+                }
+                Text(AgentText.age(since: session.startedAt, now: now))
+                    .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                    .foregroundStyle(Theme.Colors.textTertiary)
+            }
+            .font(Theme.Fonts.small)
+            .lineLimit(1)
+            .padding(.vertical, Theme.Size.agentsHomeRowPaddingV)
+            .padding(.horizontal, Theme.Spacing.md)
+            .contentShape(Rectangle())
         }
-        .font(Theme.Fonts.small)
-        .lineLimit(1)
-        .padding(.vertical, Theme.Size.agentsHomeRowPaddingV)
-        .padding(.horizontal, Theme.Spacing.md)
+        .buttonStyle(ToolsPlainButtonStyle())
         .accessibilityElement(children: .ignore)
+        .accessibilityHint("Opens it on the Agents page")
         .accessibilityLabel("\(session.name), \(session.status.spokenName), \(session.statusText)")
         .accessibilityValue("started \(AgentText.spokenAge(since: session.startedAt, now: now)) ago")
     }

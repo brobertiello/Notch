@@ -60,7 +60,7 @@
 
 **Home** — 3-column grid, rows 200 pt:
 - Row 1: Now playing (compact: art, title, transport beside it, scrubber) · Today (date, weather, next calendar event; after the last one, tomorrow's first) · Focus (128 pt ring with play/pause and reset inside, other timers stacked to its right).
-- Row 2: Claude agents summary (span 2; inline Allow/Deny for a pending request) · Shelf preview (dashed outline, 3 thumbnails, AirDrop icon).
+- Row 2: Claude agents (span 2): session count and 5-hour / weekly meters in the header; a pending request with inline Allow/Deny, else a question with Answer ↗, else the while-you-were-away row; then sessions by what needs you first (running subagents as ↳ n), each opening on the Agents page · Shelf preview (dashed outline, 3 thumbnails, AirDrop icon).
 - Cards for disabled modules disappear; the grid reflows.
 
 **Media** — two layouts; clicking the artwork switches between them with a morph (remembered):
@@ -85,7 +85,7 @@
 - **To-do:** checklist with done count, add-task field. Synced with a Reminders list ("Notch" by default,
   changeable in Settings › Tools) so it matches the owner's iPhone; tasks checked off show until the end
   of the day. The first sync moves local items into Reminders. Off (or no access): a local list as before.
-- **Clipboard:** a search field; pinned snippets (right-click › Pin, or P) stay on top, aren't evicted and survive Clear. Formatted text keeps its formatting; ⇧-click, Copy/Paste as Plain Text, or Settings › Tools › Always paste as plain text drops it. A Clear button (click twice to confirm) beside Pause. Recent items (text, code in mono, images, links) with source app tag; click to copy (shows "Copied" for 1.5 s); ⌥-click to paste into the front app. Concealed/transient pasteboard types are never stored. Global shortcut ⌘⇧V opens this page.
+- **Clipboard:** a search field; pinned snippets (right-click › Pin, or P) stay on top, aren't evicted and survive Clear. Formatted text keeps its formatting; ⇧-click, Copy/Paste as Plain Text, or Settings › Tools › Always paste as plain text drops it. A Clear button (click twice to confirm) beside Pause. Recent items (text, code in mono, images, links) with source app tag; click to copy (shows "Copied", or "Plain Copied" when formatting was dropped, for 1.5 s); ⌥-click to paste into the front app. Concealed/transient pasteboard types are never stored. Global shortcut ⌘⇧V opens this page.
 
 **Agents** (Claude Code)
 - Left: session list — name (project folder), status line, where it runs (Terminal / VS Code / Desktop), age. Status dot colors: amber = needs you, violet = asked you, blue = working, green = done, grey ring = idle.

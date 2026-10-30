@@ -9,7 +9,10 @@ struct MediaPage: View {
     let controller: MediaController
     let volume: SystemVolume
 
-    @AppStorage("mediaLargeArtwork") private var large = false
+    /// Remembered across launches. The view animates from `large` (state): a change made straight
+    /// to an `@AppStorage` value isn't reliably animated, so the stored value only follows it.
+    @AppStorage("mediaLargeArtwork") private var storedLarge = false
+    @State private var large = UserDefaults.standard.bool(forKey: "mediaLargeArtwork")
 
     var body: some View {
         Group {
@@ -18,6 +21,7 @@ struct MediaPage: View {
                     MediaPlayerLayout(controller: controller, volume: volume, nowPlaying: nowPlaying,
                                       layout: large ? .large(in: proxy.size) : .compact(in: proxy.size), large: large) {
                         withAnimation(Theme.Motion.expand) { large.toggle() }
+                        storedLarge = large
                     }
                 }
             } else {
@@ -25,6 +29,11 @@ struct MediaPage: View {
             }
         }
         .onAppear { controller.refreshUpNext() }
+        // Changed elsewhere (the debug control): follow it with the same motion.
+        .onChange(of: storedLarge) { _, value in
+            guard value != large else { return }
+            withAnimation(Theme.Motion.expand) { large = value }
+        }
         .onChange(of: controller.nowPlaying?.trackKey) { controller.refreshUpNext() }
     }
 }

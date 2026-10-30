@@ -389,6 +389,8 @@ enum Theme {
         static let clipboardThumbnailRadius: CGFloat = 4
 
         static let agentsSessionListWidth: CGFloat = 236
+        /// Home agents card: the 5-hour and weekly meters in its header.
+        static let agentsHomeLimitBarWidth: CGFloat = 36
         /// Agents page: the right rail (plan limits, context, totals) and the selected agent's timeline.
         static let agentsRailWidth: CGFloat = 172
         static let agentsLaneLabelWidth: CGFloat = 96
