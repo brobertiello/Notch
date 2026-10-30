@@ -66,7 +66,7 @@
 **Media** — two layouts; clicking the artwork switches between them with a morph (remembered):
 - **Compact (default):** a tall top card — art, title/artist with prev/play-pause/next to the right, a shortened scrubber with the waveform beside it, and under the waveform one control row: player menu, mute and PiP (Web media), output device menu, AirPlay, volume. Below, a shorter card of **Recently played** (6 tiles).
 - **Large:** the art fills its own card on the left; the right card has title, transport, scrubber, waveform, a scrolling Recently played list (4 rows visible; "Up next" tab for Apple Music) and the same control row.
-- **Lyrics** (a tab beside Recently played in both layouts): time-synced lines from LRCLIB follow the song, the current line bright and centered; plain lyrics scroll. Looked up only while the tab shows (title, artist, album, length are sent to lrclib.net), cached in Application Support.
+- **Lyrics** (a tab beside Recently played in both layouts): time-synced lines from LRCLIB follow the song as four centered lines — the one just sung, the one being sung (larger, filling in left to right as it is sung), and the next two — rolling up line by line; clicking a line jumps the song to it. Lines switch exactly when they start (0.15 s early, for the roll); while lyrics show, Spotify's and Music's position is read from the player over AppleScript after each playback change and every 15 s, because the system now-playing feed runs about a second behind. Plain lyrics scroll. Looked up only while the tab shows (title, artist, album, length are sent to lrclib.net), cached in Application Support.
 - Recently played is kept by Notch itself (last 24 tracks with thumbnails, in Application Support) — it starts empty.
 
 **Shelf**

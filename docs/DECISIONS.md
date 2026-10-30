@@ -687,3 +687,9 @@ a critically damped spring's long tail made closing feel slow); expanding keeps 
   kept per item in `ClipboardImages/<id>.rtf` (owner-only, no backups), never for secret-looking items.
 - **Lyrics from LRCLIB** (open database, no account): exact match first, then the best search result
   within 3 s of the song's length. Spotify and Apple Music don't expose lyrics to other apps.
+- **Lyrics read the playhead from Spotify / Music while they show.** The MediaRemote feed's position for
+  Spotify measured ~0.85 s behind the player's own `player position`, enough to put lyrics visibly late.
+  While a lyrics view is on screen, Notch asks the player (AppleScript) after every playback change and
+  then every 15 s while playing — a third deliberate polling exception, limited to that view. The first
+  time, macOS asks to let Notch control Spotify / Music (Automation). Browsers and the Web page keep the
+  feed's position.

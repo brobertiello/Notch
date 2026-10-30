@@ -67,6 +67,33 @@ struct LyricsTests {
         #expect(lyrics.currentIndex(at: 99) == 2)
     }
 
+    @Test func karaokeWindowAndLineProgress() {
+        let lyrics = Lyrics(synced: Lyrics.parseLRC("[00:05.00]a\n[00:10.00]b\n[00:15.00]c\n[00:20.00]d"))
+        #expect(lyrics.window(at: 2) == .init(previous: nil, current: nil, upcoming: [0, 1]))
+        #expect(lyrics.window(at: 6) == .init(previous: nil, current: 0, upcoming: [1, 2]))
+        #expect(lyrics.window(at: 12) == .init(previous: 0, current: 1, upcoming: [2, 3]))
+        #expect(lyrics.window(at: 99) == .init(previous: 2, current: 3, upcoming: []))
+        #expect(Lyrics(plain: "x").window(at: 3) == .init(previous: nil, current: nil, upcoming: []))
+
+        #expect(lyrics.lineProgress(at: 2, duration: 30) == 0)
+        #expect(lyrics.lineProgress(at: 12.5, duration: 30) == 0.5)
+        // The last line runs to the end of the song, or five seconds when the length is unknown.
+        #expect(lyrics.lineProgress(at: 25, duration: 30) == 0.5)
+        #expect(lyrics.lineProgress(at: 22.5, duration: nil) == 0.5)
+        #expect(lyrics.lineProgress(at: 99, duration: 30) == 1)
+    }
+
+    @Test func whenALineStarts() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        var song = NowPlaying(bundleID: MediaSourceKind.spotifyBundleID, title: "Song", elapsed: 10, timestamp: t0, isPlaying: true)
+        #expect(song.date(reaching: 15) == t0.addingTimeInterval(5))
+        #expect(song.date(reaching: 5) == nil)
+        song.playbackRate = 2
+        #expect(song.date(reaching: 20) == t0.addingTimeInterval(5))
+        song.isPlaying = false
+        #expect(song.date(reaching: 15) == nil)
+    }
+
     @Test func picksTheBestSearchResult() {
         let body = #"[{"duration":300,"syncedLyrics":"[00:01.00]wrong length","plainLyrics":"x"},{"duration":231,"syncedLyrics":null,"plainLyrics":"plain only"},{"duration":232,"syncedLyrics":"[00:01.00]right","plainLyrics":"right"}]"#
         let lyrics = LyricsParser.lyrics(fromSearch: Data(body.utf8), duration: 233)

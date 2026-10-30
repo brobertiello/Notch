@@ -188,6 +188,9 @@ enum Theme {
         static let timerLarge: CGFloat = 34
         /// Tools page countdown inside the (compact) ring.
         static let timerPage: CGFloat = 26
+        /// The line being sung: the lyrics card under the player, and the large layout's list.
+        static let lyricsLine: CGFloat = 24
+        static let lyricsLineSmall: CGFloat = 18
     }
 
     enum Fonts {
@@ -488,6 +491,12 @@ enum Theme {
         static let noticeTick: TimeInterval = 5000.0 / 1000
         /// How often synced lyrics check which line is being sung.
         static let lyricsTick: TimeInterval = 500.0 / 1000
+        /// Lines switch this much before they start, so the roll lands as the line is sung.
+        static let lyricsLead: TimeInterval = 150.0 / 1000
+        /// While lyrics show: how often the position is re-read from Spotify / Music.
+        static let lyricsResync: TimeInterval = 15000.0 / 1000
+        /// Wait after a playback change before re-reading the position (the player settles).
+        static let lyricsSyncSettle: TimeInterval = 250.0 / 1000
         /// Half-cycle of the pulsing "needs you" dot.
         static let agentPulse: TimeInterval = 900.0 / 1000
         static let copiedFlash: TimeInterval = 1500.0 / 1000

@@ -60,6 +60,9 @@ final class MediaController {
     @ObservationIgnored private var startTask: Task<Void, Never>?
     @ObservationIgnored private var artworkTask: Task<Void, Never>?
     @ObservationIgnored private var artworkSource: Data?
+    /// Lyrics views showing; while any are, the position is read from the player itself.
+    @ObservationIgnored private var exactPositionViewers = 0
+    @ObservationIgnored private var positionSyncTask: Task<Void, Never>?
 
     // MARK: Lifecycle
 
@@ -90,6 +93,7 @@ final class MediaController {
         isStarted = false
         startTask?.cancel()
         artworkTask?.cancel()
+        positionSyncTask?.cancel()
         runner?.stopStream()
         runner = nil
         notifications.stop()
@@ -183,6 +187,50 @@ final class MediaController {
             recentlyPlayed = history.recent(excluding: new?.trackKey)
         }
         updateArtwork(trackChanged: trackChanged)
+        if exactPositionViewers > 0 { syncPosition() }
+    }
+
+    // MARK: Exact position (lyrics)
+
+    /// Lyrics views call this as they appear and disappear. While one shows, Spotify's and Music's
+    /// position comes from the player (the system feed runs about a second late): after every
+    /// playback change, then every `lyricsResync` while playing.
+    func needsExactPosition(_ needed: Bool) {
+        exactPositionViewers = max(0, exactPositionViewers + (needed ? 1 : -1))
+        if exactPositionViewers > 0 {
+            syncPosition()
+        } else {
+            positionSyncTask?.cancel()
+            positionSyncTask = nil
+        }
+    }
+
+    private func syncPosition() {
+        positionSyncTask?.cancel()
+        guard let bundleID = scriptablePlayer, nowPlaying?.isPlaying == true else {
+            positionSyncTask = nil
+            return
+        }
+        positionSyncTask = Task { [weak self] in
+            var wait = Theme.Motion.lyricsSyncSettle
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(wait))
+                wait = Theme.Motion.lyricsResync
+                guard let self, let trackKey = nowPlaying?.trackKey else { return }
+                let sent = Date()
+                let position = await PlayerScripts.position(bundleID: bundleID)
+                let received = Date()
+                guard !Task.isCancelled, let position, var current = nowPlaying, current.trackKey == trackKey,
+                      current.isPlaying, current.bundleID == bundleID else { return }
+                // The reply was read about halfway through the round trip.
+                let exact = position + received.timeIntervalSince(sent) / 2 * current.playbackRate
+                let drift = exact - (current.elapsed(at: received) ?? exact)
+                Logger.media.debug("Position from the player: \(drift, format: .fixed(precision: 2)) s off the feed")
+                current.elapsed = exact
+                current.timestamp = received
+                nowPlaying = current
+            }
+        }
     }
 
     private func updateArtwork(trackChanged: Bool) {

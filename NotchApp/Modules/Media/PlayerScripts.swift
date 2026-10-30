@@ -66,6 +66,14 @@ enum PlayerScripts {
         )
     }
 
+    /// The player's own playhead, in seconds (nil when it isn't playing). The system's now-playing
+    /// feed reports Spotify's about a second late; lyrics need it exact.
+    static func position(bundleID: String) async -> TimeInterval? {
+        let script = "tell application id \"\(bundleID)\" to if player state is playing then return player position as text"
+        guard let text = await run(script, ifRunning: bundleID)?.stringValue else { return nil }
+        return Double(text.replacingOccurrences(of: ",", with: "."))
+    }
+
     /// Spotify: downloads `artwork url`; Music: reads the artwork's raw data.
     static func artwork(bundleID: String) async -> Data? {
         switch bundleID {

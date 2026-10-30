@@ -149,6 +149,8 @@ struct ThemeTests {
         "font.size.headline": Theme.FontSize.headline,
         "font.size.display": Theme.FontSize.display,
         "font.size.timerMedium": Theme.FontSize.timerMedium,
+        "font.size.lyricsLine": Theme.FontSize.lyricsLine,
+        "font.size.lyricsLineSmall": Theme.FontSize.lyricsLineSmall,
         "font.size.timerLarge": Theme.FontSize.timerLarge,
         "font.size.timerPage": Theme.FontSize.timerPage,
 
@@ -415,6 +417,9 @@ struct ThemeTests {
         #expect(close(Theme.Motion.alertDisplay, try ms("alertDisplayMs")))
         #expect(close(Theme.Motion.noticeTick, try ms("noticeTickMs")))
         #expect(close(Theme.Motion.lyricsTick, try ms("lyricsTickMs")))
+        #expect(close(Theme.Motion.lyricsLead, try ms("lyricsLeadMs")))
+        #expect(close(Theme.Motion.lyricsResync, try ms("lyricsResyncMs")))
+        #expect(close(Theme.Motion.lyricsSyncSettle, try ms("lyricsSyncSettleMs")))
         #expect(close(Theme.Motion.agentPulse, agentPulse))
         #expect(close(Theme.Motion.copiedFlash, copiedFlash))
         #expect(close(Theme.Motion.webNoticeDisplay, webNoticeDisplay))

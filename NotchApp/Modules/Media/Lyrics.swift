@@ -25,6 +25,33 @@ struct Lyrics: Codable, Equatable, Sendable {
         return low
     }
 
+    /// What the lyrics card shows: the line just sung, the one being sung and the next two.
+    /// Before the first line starts there is no current line.
+    struct Window: Equatable {
+        var previous: Int?
+        var current: Int?
+        var upcoming: [Int]
+    }
+
+    func window(at time: TimeInterval) -> Window {
+        guard let synced, !synced.isEmpty else { return Window(previous: nil, current: nil, upcoming: []) }
+        guard let current = currentIndex(at: time) else {
+            return Window(previous: nil, current: nil, upcoming: Array(0..<min(2, synced.count)))
+        }
+        return Window(previous: current > 0 ? current - 1 : nil, current: current,
+                      upcoming: Array((current + 1)..<min(current + 3, synced.count)))
+    }
+
+    /// How far through the current line `time` is, 0…1: a line lasts until the next one starts
+    /// (the last one until the song ends, or `lastLineLength` when the length isn't known).
+    func lineProgress(at time: TimeInterval, duration: TimeInterval?, lastLineLength: TimeInterval = 5) -> Double {
+        guard let synced, let index = currentIndex(at: time) else { return 0 }
+        let start = synced[index].time
+        let end = index + 1 < synced.count ? synced[index + 1].time : max(duration ?? 0, start + lastLineLength)
+        guard end > start else { return 1 }
+        return min(1, max(0, (time - start) / (end - start)))
+    }
+
     /// LRC text → lines in time order. A line may carry several stamps (`[00:12.30][01:40.00]chorus`);
     /// metadata tags (`[ar:…]`) and malformed lines are skipped. Pure — tested.
     static func parseLRC(_ text: String) -> [Line] {

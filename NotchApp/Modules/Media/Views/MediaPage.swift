@@ -105,7 +105,7 @@ private struct MediaPlayerLayout: View {
             Group {
                 // Only the visible layout's lyrics view exists, so nothing is looked up for a hidden one.
                 if listTab == .lyrics, !large {
-                    MediaLyricsView(service: controller.lyrics, nowPlaying: nowPlaying, compact: true)
+                    MediaLyricsView(controller: controller, nowPlaying: nowPlaying, compact: true)
                 } else {
                     MediaRecentTiles(tracks: Array(controller.recentlyPlayed.prefix(Int(Theme.Size.mediaRecentTileColumns))))
                 }
@@ -373,7 +373,7 @@ private struct MediaRecentList: View {
             .frame(height: MediaLayout.headerHeight)
             if tab == .lyrics {
                 if isVisible {
-                    MediaLyricsView(service: controller.lyrics, nowPlaying: nowPlaying, compact: false)
+                    MediaLyricsView(controller: controller, nowPlaying: nowPlaying, compact: false)
                 } else {
                     Spacer()
                 }

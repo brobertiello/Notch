@@ -74,6 +74,12 @@ struct NowPlaying: Equatable, Sendable {
         return max(0, value)
     }
 
+    /// When playback reaches `position` (nil when paused or it has passed). Pure — tested.
+    func date(reaching position: TimeInterval) -> Date? {
+        guard isPlaying, let elapsed, let timestamp, playbackRate > 0, position >= elapsed else { return nil }
+        return timestamp.addingTimeInterval((position - elapsed) / playbackRate)
+    }
+
     /// 0…1, nil without a known duration.
     func progress(at date: Date) -> Double? {
         guard let duration, duration > 0, let elapsed = elapsed(at: date) else { return nil }
