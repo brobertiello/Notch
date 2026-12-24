@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// System tab: six graph tiles in two columns (CPU, memory, GPU, network, disk, battery, with
-/// temperatures where the Mac reports them), Top processes with a sort menu, and a separate card
-/// for what Notch's own modules are doing.
+/// System tab: six tiles in two columns (CPU, memory, GPU, network, disk, battery, with
+/// temperatures where the Mac reports them), each with its last minute charted across the tile;
+/// Top processes with a sort control; and a separate card for what Notch's own modules are doing.
 struct SystemPage: View {
     let monitor: SystemMonitor
     let registry: ModuleRegistry?
@@ -50,8 +50,6 @@ enum SystemTiles {
     static func make(_ monitor: SystemMonitor) -> [SystemTile] {
         let s = monitor.snapshot
         let h = monitor.history
-        let pressure = s.memoryPressure >= 4 ? "pressure critical" : s.memoryPressure >= 2 ? "pressure high" : "pressure normal"
-        let swap = s.swapUsed > 0 ? " · \(SystemMath.bytes(s.swapUsed)) swap" : ""
         let battery = s.battery
         let batteryState: String = {
             guard let battery else { return "No battery" }
@@ -66,7 +64,7 @@ enum SystemTiles {
                        note: "load \(String(format: "%.1f", s.loadAverage)) · \(s.cores) cores",
                        color: Theme.Colors.statusWorking, series: h["cpu"] ?? [], scale: 100),
             SystemTile(name: "Memory", value: SystemMath.bytes(s.memoryUsed), second: "of \(SystemMath.bytes(s.memoryTotal))",
-                       note: pressure + swap, color: Theme.Colors.statusDone, series: h["memory"] ?? [], scale: 100),
+                       note: SystemText.memoryNote(pressure: s.memoryPressure, swapUsed: s.swapUsed), color: Theme.Colors.statusDone, series: h["memory"] ?? [], scale: 100),
             SystemTile(name: "GPU", temperature: s.temperatures.gpu, value: s.gpu.map(SystemText.percent) ?? "—",
                        second: "", note: SystemText.chipName, color: Theme.Colors.pomodoroLongBreak, series: h["gpu"] ?? [], scale: 100),
             SystemTile(name: "Network", value: "↓ " + SystemMath.bytesPerSecond(s.networkDown), second: "↑ " + SystemMath.bytesPerSecond(s.networkUp),
@@ -84,6 +82,12 @@ enum SystemTiles {
 
 /// Labels for the System page. Pure — tested.
 enum SystemText {
+    /// "pressure normal", and the swap in use when there is any.
+    static func memoryNote(pressure: Int, swapUsed: UInt64) -> String {
+        let level = pressure >= 4 ? "critical" : pressure >= 2 ? "high" : "normal"
+        return "pressure \(level)" + (swapUsed > 0 ? " · \(SystemMath.bytes(swapUsed)) swap" : "")
+    }
+
     static func percent(_ value: Double) -> String { "\(Int(value.rounded()))%" }
 
     /// "5 h 10 min", "42 min".
@@ -109,48 +113,50 @@ private struct SystemTileView: View {
     let tile: SystemTile
 
     var body: some View {
-        HStack(spacing: Theme.Spacing.lg) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
-                    Text(tile.name)
-                        .font(Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold))
-                        .foregroundStyle(Theme.Colors.textSecondary)
-                    if let celsius = tile.temperature {
-                        Text(SystemText.temperature(celsius))
-                            .font(Theme.Fonts.mono(Theme.FontSize.micro))
-                            .foregroundStyle(celsius >= SystemText.hot ? Theme.Colors.pomodoroText : Theme.Colors.textTertiary)
-                            .accessibilityLabel("\(Int(celsius.rounded())) degrees")
-                    }
-                }
-                Text(tile.value)
-                    .font(Theme.Fonts.mono(Theme.FontSize.title + 2, weight: .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                if !tile.second.isEmpty {
-                    Text(tile.second)
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+                Text(tile.name)
+                    .font(Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold))
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                if let celsius = tile.temperature {
+                    Text(SystemText.temperature(celsius))
                         .font(Theme.Fonts.mono(Theme.FontSize.micro))
-                        .foregroundStyle(Theme.Colors.textTertiary)
-                        .lineLimit(1)
+                        .foregroundStyle(celsius >= SystemText.hot ? Theme.Colors.pomodoroText : Theme.Colors.textTertiary)
+                        .accessibilityLabel("\(Int(celsius.rounded())) degrees")
                 }
-                Spacer(minLength: 0)
+                Spacer(minLength: Theme.Spacing.sm)
+                Text(tile.value)
+                    .font(Theme.Fonts.mono(Theme.FontSize.timerMedium, weight: .medium))
+                    .minimumScaleFactor(0.7)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
                 Text(tile.note)
                     .font(Theme.Fonts.ui(Theme.FontSize.micro))
-                    .foregroundStyle(Theme.Colors.textTertiary)
-                    .lineLimit(1)
+                    .layoutPriority(1)
+                Spacer(minLength: 0)
+                Text(tile.second)
+                    .font(Theme.Fonts.mono(Theme.FontSize.micro))
             }
-            .frame(width: Theme.Size.systemTileLabelWidth, alignment: .leading)
+            .foregroundStyle(Theme.Colors.textTertiary)
+        }
+        .lineLimit(1)
+        .padding(.top, Theme.Spacing.md)
+        .padding(.horizontal, Theme.Spacing.lg)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        // The chart runs edge to edge along the bottom of the tile.
+        .background(alignment: .bottom) {
             SystemGraph(series: tile.series, color: tile.color, secondSeries: tile.secondSeries,
                         secondColor: tile.secondColor, scale: tile.scale)
+                .frame(height: Theme.Size.systemChartHeight)
         }
-        .padding(.vertical, Theme.Spacing.md)
-        .padding(.horizontal, Theme.Spacing.lg)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: Theme.Radius.innerCard + 4, style: .continuous).fill(Theme.Colors.surface))
+        .background(Theme.Colors.surface)
+        .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.innerCard + 4, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
 
-/// A minute of history: a filled line, and a dashed second line (upload, writes).
+/// A minute of history across the full width: a filled line over a dashed half-way rule, and a
+/// dashed second line (upload, writes).
 private struct SystemGraph: View {
     let series: [Double]
     let color: Color
@@ -160,52 +166,34 @@ private struct SystemGraph: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let size = proxy.size
             let top = scale ?? max(1, (series + (secondSeries ?? [])).max() ?? 1) * 1.15
+            let points = SystemMath.graphPoints(series, width: size.width, height: size.height, top: top)
             ZStack {
-                area(series, in: proxy.size, top: top).fill(color.opacity(0.16))
-                line(series, in: proxy.size, top: top).stroke(color, style: StrokeStyle(lineWidth: 1.6, lineJoin: .round))
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: size.height / 2))
+                    path.addLine(to: CGPoint(x: size.width, y: size.height / 2))
+                }
+                .stroke(Theme.Colors.divider, style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+                Path { path in
+                    path.addLines(SystemMath.graphArea(under: points, height: size.height))
+                    path.closeSubpath()
+                }
+                .fill(color.opacity(0.14))
+                Path { $0.addLines(points) }
+                    .stroke(color, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
                 if let secondSeries, let secondColor {
-                    line(secondSeries, in: proxy.size, top: top)
+                    Path { $0.addLines(SystemMath.graphPoints(secondSeries, width: size.width, height: size.height, top: top)) }
                         .stroke(secondColor, style: StrokeStyle(lineWidth: 1.3, lineJoin: .round, dash: [3, 2]))
                 }
             }
         }
         .accessibilityHidden(true)
     }
-
-    private func points(_ values: [Double], in size: CGSize, top: Double) -> [CGPoint] {
-        let count = SystemMonitor.historyLength
-        let step = size.width / CGFloat(max(count - 1, 1))
-        let offset = count - values.count
-        return values.enumerated().map { index, value in
-            CGPoint(x: CGFloat(index + offset) * step,
-                    y: size.height - CGFloat(min(max(value / top, 0), 1)) * (size.height - 2) - 1)
-        }
-    }
-
-    private func line(_ values: [Double], in size: CGSize, top: Double) -> Path {
-        Path { path in
-            let points = points(values, in: size, top: top)
-            guard let first = points.first else { return }
-            path.move(to: first)
-            for point in points.dropFirst() { path.addLine(to: point) }
-        }
-    }
-
-    private func area(_ values: [Double], in size: CGSize, top: Double) -> Path {
-        Path { path in
-            let points = points(values, in: size, top: top)
-            guard let first = points.first, let last = points.last else { return }
-            path.move(to: CGPoint(x: first.x, y: size.height))
-            for point in points { path.addLine(to: point) }
-            path.addLine(to: CGPoint(x: last.x, y: size.height))
-            path.closeSubpath()
-        }
-    }
 }
 
 /// Top processes: name and percent, a bar underneath, the memory in grey beside the percent;
-/// sorted by CPU, memory or disk.
+/// sorted by CPU, memory or disk with the control in the header.
 private struct SystemProcessesCard: View {
     @Bindable var monitor: SystemMonitor
 
@@ -216,21 +204,26 @@ private struct SystemProcessesCard: View {
                     .font(Theme.Fonts.ui(Theme.FontSize.body, weight: .semibold))
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: Theme.Spacing.sm)
-                Menu {
-                    Picker("Sort by", selection: $monitor.sort) {
-                        ForEach(ProcessSort.allCases, id: \.self) { Text($0.label).tag($0) }
+                HStack(spacing: 0) {
+                    ForEach(ProcessSort.allCases, id: \.self) { sort in
+                        let isOn = monitor.sort == sort
+                        Button { monitor.sort = sort } label: {
+                            Text(sort.shortLabel)
+                                .font(Theme.Fonts.ui(Theme.FontSize.micro, weight: isOn ? .semibold : .regular))
+                                .foregroundStyle(isOn ? Theme.Colors.textEmphasis : Theme.Colors.textSecondary)
+                                .padding(.horizontal, Theme.Spacing.sm)
+                                .padding(.vertical, 3)
+                                .background(RoundedRectangle(cornerRadius: Theme.Radius.control - 2, style: .continuous)
+                                    .fill(isOn ? Theme.Colors.track : .clear))
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Sort by \(sort.label)")
+                        .accessibilityAddTraits(isOn ? .isSelected : [])
                     }
-                    .pickerStyle(.inline)
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(monitor.sort.label)
-                        Image(systemName: "chevron.down").font(Theme.Fonts.ui(Theme.FontSize.micro - 2, weight: .bold))
-                    }
-                    .font(Theme.Fonts.caption)
-                    .foregroundStyle(Theme.Colors.textSecondary)
                 }
-                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Sort by \(monitor.sort.label)")
+                .padding(2)
+                .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).fill(Theme.Colors.input))
             }
             if monitor.processes.isEmpty {
                 Text("Measuring…")

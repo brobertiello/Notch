@@ -58,9 +58,9 @@
 
 ### 2.2 Pages (each has its own layout)
 
-**Home** — 3-column grid, rows 200 pt:
-- Row 1: Now playing (compact: art, title, transport beside it, scrubber) · Today (date, weather, next calendar event; after the last one, tomorrow's first) · Focus (128 pt ring with play/pause and reset inside, other timers stacked to its right).
-- Row 2: Claude agents (span 2): session count and 5-hour / weekly meters in the header; a pending request with inline Allow/Deny, else a question with Answer ↗, else the while-you-were-away row; then sessions by what needs you first (running subagents as ↳ n), each opening on the Agents page · Shelf preview (dashed outline, 3 thumbnails, AirDrop icon).
+**Home** — 3-column grid, rows fill the page (209 pt):
+- Row 1: Now playing (compact: art, title, transport beside it, scrubber) · Today (date, weather, next calendar event; after the last one, tomorrow's first) · Pomodoro (104 pt ring with play/pause and reset inside; beside it the cycle as four dots, the next phase and its length, and the other timers as small rings with a dashed + — hover for a timer's time, right-click to delete it).
+- Row 2: Claude agents (span 2): session count and 5-hour / weekly meters in the header; a pending request with inline Allow/Deny, else a question with Answer ↗, else the while-you-were-away row; then sessions by what needs you first (running subagents as ↳ n; five rows, three under a top row), each opening on the Agents page; room the rows leave shows the first session's latest activity (up to five lines) · Shelf (dashed outline, a 4 × 2 grid of previews — "+n" in the last place past eight — the name and size of the file under the pointer, AirDrop all, Open).
 - Cards for disabled modules disappear; the grid reflows.
 
 **Media** — two layouts; clicking the artwork switches between them with a morph (remembered):
@@ -88,13 +88,13 @@
 - **Clipboard:** a search field; pinned snippets (right-click › Pin, or P) stay on top, aren't evicted and survive Clear. Formatted text keeps its formatting; ⇧-click, Copy/Paste as Plain Text, or Settings › Tools › Always paste as plain text drops it. A Clear button (click twice to confirm) beside Pause. Recent items (text, code in mono, images, links) with source app tag; click to copy (shows "Copied", or "Plain Copied" when formatting was dropped, for 1.5 s); ⌥-click to paste into the front app. Concealed/transient pasteboard types are never stored. Global shortcut ⌘⇧V opens this page.
 
 **Agents** (Claude Code)
-- Left: session list — name (project folder), status line, where it runs (Terminal / VS Code / Desktop), age. Status dot colors: amber = needs you, violet = asked you, blue = working, green = done, grey ring = idle.
-- Right top: **Permission request card** — tool, command/target in mono, cwd, buttons **Allow once**, **Always allow `<rule>`**, **Deny**. Several pending: ‹ 2 of 3 › steps through the queue. The page has no "while you were away" bar — the NEEDS YOU and YOUR TURN groups say what's waiting. Home's agents card still shows turns that ended while the page wasn't showing as one row (session, outcome, duration, the start of Claude's final reply); opening the Agents page clears it.
+- Two columns. Left: session list — name (project folder), status line, where it runs (Terminal / VS Code / Desktop), age — with the plan limits under it. Status dot colors: amber = needs you, violet = asked you, blue = working, green = done, grey ring = idle.
+- Right top: **Permission request card** — what it wants to do, the session it is in, the tool and the hold countdown on one line, command/target in mono, buttons **Allow once**, **Always allow** (the rules it saves are named beside it), **Deny**. Several pending: ‹ 2 of 3 › steps through the queue. The page has no "while you were away" bar — the NEEDS YOU and YOUR TURN groups say what's waiting. Home's agents card still shows turns that ended while the page wasn't showing as one row (session, outcome, duration, the start of Claude's final reply); opening the Agents page clears it.
 - Sessions are grouped NEEDS YOU / WORKING / DONE, each row with a context bar. Subagents sit under their session (type, the task it was given, its latest tool call while running, the start of its result when done) until the next prompt; they come from the SubagentStart/SubagentStop hooks and the `agent_id` on a subagent's tool calls.
-- **Plan limits** (5-hour, weekly) sit in their own card under the session list (amber from 80 %, red from 95 %). They come from the status line (terminal sessions) and from a small Claude Code mod Notch writes (`notch-limits`, loaded through `CLAUDE_CODE_PLUGIN_DIRS`) that saves Claude Code's readings to a file Notch watches whenever they move — so desktop sessions report them too. No sign-in or network involved.
+- **Plan limits** (5-hour, weekly) sit in their own card under the session list, one line each: a meter, the percent and when it resets (amber from 80 %, red from 95 %). They come from the status line (terminal sessions) and from a small Claude Code mod Notch writes (`notch-limits`, loaded through `CLAUDE_CODE_PLUGIN_DIRS`) that saves Claude Code's readings to a file Notch watches whenever they move — so desktop sessions report them too. No sign-in or network involved.
 - **Your turn**: a turn that ends by asking you something (the desktop app's wrap-up question, or a reply whose last line is a question) is "Asked you" (violet), grouped YOUR TURN, with a question-mark ear and the question in the peek — not "Done". The next prompt clears it.
 - **Jump**: a session in the Claude desktop app opens its own chat ("Jump to chat": `claude://code/continue?session=local_…`, the app's id looked up from its session records); a terminal or IDE session brings that app forward. A pending request shows its chips and a hold countdown.
-- Right bottom: live activity for the selected session — tool calls with a colored tool dot, name, target in mono and how long each took (the newest highlighted while working), other events as text — and gauges: a context ring, 5-hour limit %, session cost. All from the existing hooks and read-only transcript reads; nothing is added to the agents' context.
+- Right bottom: live activity for the selected session — tool calls with a colored tool dot, name, target in mono and how long each took (the newest highlighted while working), other events as text — under a strip of the session's figures (context as a ring and cost when the status line reports them, files touched, tool calls, subagents) and its timeline (at least the last 2 minutes). All from the existing hooks and read-only transcript reads; nothing is added to the agents' context.
 - "Jump to terminal" focuses the app hosting the session.
 
 **Web**
@@ -112,7 +112,7 @@
 - Camera preview (mirrored by default) with Start/Stop. Camera runs only while this page is visible.
 
 **System**
-- A 2×3 grid of graph tiles — CPU (user/system, die temperature), GPU (utilization), Memory (used/pressure), Network (down/up), Disk (read/write, SSD temperature), Battery (charge, time left, health, cycles, temperature) — and a Top processes card (sort by CPU / memory / disk; memory in gray left of the value).
+- A 2×3 grid of graph tiles — CPU (user/system, die temperature), GPU (utilization), Memory (used/pressure), Network (down/up), Disk (read/write, SSD temperature), Battery (charge, time left, health, cycles, temperature) — each with its name, value and a line of detail on top and its chart across the full width of the tile underneath (shaded, a dashed rule at half scale) — and a Top processes card (CPU / Mem / Disk buttons choose the sort; memory in gray left of the value).
 - Samples once a second, only while the page is visible. Processes are the owner's own (no privileges). Temperatures come from undocumented sensors and vanish if macOS removes them; there's no GPU sensor or fan on this Mac.
 
 **Settings window** (gear)

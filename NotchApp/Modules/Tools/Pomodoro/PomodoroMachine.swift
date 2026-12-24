@@ -73,6 +73,22 @@ struct PomodoroMachine: Codable, Equatable, Sendable {
     /// "1 of 4" … "4 of 4" for focus; the cycle position the next focus session will be.
     var cyclePosition: Int { focusInCycle + 1 }
 
+    /// What follows the current phase.
+    var nextPhase: PomodoroPhase {
+        guard phase == .focus else { return .focus }
+        return focusInCycle + 1 >= Self.focusSessionsPerLongBreak ? .longBreak : .shortBreak
+    }
+
+    /// Focus sessions of this cycle reached so far, for the cycle's dots: the one in progress
+    /// counts, a short break shows the finished ones, the long break closes the cycle.
+    var sessionsReached: Int {
+        switch phase {
+        case .focus: focusInCycle + 1
+        case .shortBreak: focusInCycle
+        case .longBreak: Self.focusSessionsPerLongBreak
+        }
+    }
+
     mutating func start(at date: Date) {
         guard !isRunning else { return }
         // A finished-but-not-advanced phase restarts in full.

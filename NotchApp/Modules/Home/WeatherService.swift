@@ -90,18 +90,32 @@ final class WeatherService {
     private(set) var location: WeatherLocation
 
     @ObservationIgnored private var task: Task<Void, Never>?
-    @ObservationIgnored private let session: URLSession
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private let fetch: @Sendable (URL) async throws -> Data
     @ObservationIgnored private let now: () -> Date
 
     static let maxAge: TimeInterval = 30 * 60
     /// After a failure, wait this long before trying again.
     static let retryDelay: TimeInterval = 5 * 60
     @ObservationIgnored private var lastAttempt: Date?
+    /// Bumped whenever the running fetch stops being wanted (new city, `stop()`): a fetch only
+    /// reports back while its generation is still the current one.
+    @ObservationIgnored private var generation = 0
 
-    init(location: WeatherLocation = .saved(), session: URLSession = .shared, now: @escaping () -> Date = Date.init) {
-        self.location = location
-        self.session = session
+    /// `location`: nil for the one saved in `defaults`. `fetch` returns the body of a 200 response.
+    init(location: WeatherLocation? = nil, defaults: UserDefaults = .standard,
+         fetch: @escaping @Sendable (URL) async throws -> Data = WeatherService.download,
+         now: @escaping () -> Date = Date.init) {
+        self.location = location ?? .saved(in: defaults)
+        self.defaults = defaults
+        self.fetch = fetch
         self.now = now
+    }
+
+    nonisolated static func download(_ url: URL) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(from: url)
+        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+        return data
     }
 
     func refreshIfStale() {
@@ -111,18 +125,22 @@ final class WeatherService {
         guard task == nil else { return }
         lastAttempt = date
         let url = Self.requestURL(for: location)
-        let session = session
+        let fetch = fetch
+        let generation = generation
         task = Task { [weak self] in
             let result: WeatherSnapshot?
+            let failure: Error?
             do {
-                let (data, response) = try await session.data(from: url)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-                result = try Self.decode(data, fetchedAt: Date())
+                result = try Self.decode(try await fetch(url), fetchedAt: date)
+                failure = nil
             } catch {
-                Logger.home.error("Weather fetch failed: \(error.localizedDescription)")
                 result = nil
+                failure = error
             }
-            guard let self else { return }
+            // Superseded (the city changed, or the module stopped): this fetch's outcome belongs
+            // to nothing on screen, and `task` now refers to its successor.
+            guard let self, generation == self.generation else { return }
+            if let failure { Logger.home.error("Weather fetch failed: \(failure.localizedDescription)") }
             task = nil
             if let result { snapshot = result }
             isFailing = result == nil
@@ -130,6 +148,11 @@ final class WeatherService {
     }
 
     func stop() {
+        cancelFetch()
+    }
+
+    private func cancelFetch() {
+        generation += 1
         task?.cancel()
         task = nil
     }
@@ -137,9 +160,8 @@ final class WeatherService {
     /// Switches location (saved), and fetches fresh weather for it.
     func setLocation(_ newLocation: WeatherLocation) {
         location = newLocation
-        newLocation.save()
-        task?.cancel()
-        task = nil
+        newLocation.save(in: defaults)
+        cancelFetch()
         snapshot = nil
         isFailing = false
         lastAttempt = nil

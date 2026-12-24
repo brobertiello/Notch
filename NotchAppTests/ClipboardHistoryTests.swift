@@ -16,16 +16,23 @@ import Testing
 private let t0 = Date(timeIntervalSince1970: 1_700_000_000)
 
 /// A fresh temporary directory per test, removed when the test's suite instance goes away.
-private final class Sandbox: Sendable {
+private final class Sandbox: @unchecked Sendable {
     let root: URL
+    /// The history's settings (pause, always-plain): a suite of its own, never the app's.
+    let defaults: UserDefaults
+    private let defaultsName = "ClipboardHistoryTests-\(UUID().uuidString)"
 
     init() throws {
         root = FileManager.default.temporaryDirectory
             .appendingPathComponent("ClipboardHistoryTests-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defaults = UserDefaults(suiteName: defaultsName)!
     }
 
-    deinit { try? FileManager.default.removeItem(at: root) }
+    deinit {
+        try? FileManager.default.removeItem(at: root)
+        defaults.removePersistentDomain(forName: defaultsName)
+    }
 
     var historyFile: URL { root.appendingPathComponent("clipboard.json") }
 
@@ -376,7 +383,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
         #expect(history.items.isEmpty)
@@ -389,7 +396,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
 
@@ -414,7 +421,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
         history.copy(makeItem("let x = 1", kind: .code, sourceApp: "Xcode"))
@@ -427,7 +434,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
 
@@ -444,7 +451,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
 
@@ -463,7 +470,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
 
@@ -484,7 +491,7 @@ struct ClipboardHistoryTests {
         try sandbox.writeHistory([a, b, c])
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
         #expect(history.items.map(\.id) == [a.id, b.id, c.id])
@@ -500,7 +507,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
 
@@ -522,7 +529,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
 
@@ -547,7 +554,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start() // copy() before start() is ignored (it would overwrite the saved history)
         let item = makeItem("flash")
         history.copy(item)
@@ -567,7 +574,7 @@ struct ClipboardHistoryTests {
         try sandbox.writeHistory([a, b, c])
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
 
@@ -584,7 +591,7 @@ struct ClipboardHistoryTests {
         try sandbox.writeHistory([makeItem("a"), makeItem("b")])
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         #expect(history.items.count == 2)
         history.clear()
@@ -592,7 +599,7 @@ struct ClipboardHistoryTests {
         #expect(try sandbox.stored().isEmpty)
         history.stop()
 
-        let reopened = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let reopened = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         reopened.start()
         defer { reopened.stop() }
         #expect(reopened.items.isEmpty)
@@ -603,7 +610,7 @@ struct ClipboardHistoryTests {
         let sandbox = try Sandbox()
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         let png = try pngData()
         let items = [
@@ -617,7 +624,7 @@ struct ClipboardHistoryTests {
         let saved = history.items
         history.stop()
 
-        let reopened = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let reopened = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         #expect(reopened.items.isEmpty) // loads on start()
         reopened.start()
         defer { reopened.stop() }
@@ -625,7 +632,9 @@ struct ClipboardHistoryTests {
         #expect(reopened.items.map(\.kind) == saved.map(\.kind))
         #expect(reopened.items.map(\.text) == saved.map(\.text))
         #expect(reopened.items.map(\.sourceApp) == saved.map(\.sourceApp))
-        #expect(reopened.items.map(\.imageData) == saved.map(\.imageData))
+        #expect(reopened.items.map(\.imageDigest) == saved.map(\.imageDigest))
+        let image = try #require(reopened.items.first { $0.kind == .image })
+        #expect(reopened.imageData(for: image) == png)
         for (loaded, original) in zip(reopened.items, saved) {
             #expect(abs(loaded.copiedAt.timeIntervalSince(original.copiedAt)) < 0.001)
         }
@@ -638,7 +647,7 @@ struct ClipboardHistoryTests {
         try sandbox.writeHistory(stored)
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
         #expect(history.items.map(\.id) == stored.prefix(50).map(\.id))
@@ -650,7 +659,7 @@ struct ClipboardHistoryTests {
         try Data("not json".utf8).write(to: sandbox.historyFile)
         let pasteboard = makePasteboard()
         defer { pasteboard.releaseGlobally() }
-        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root)
+        let history = ClipboardHistory(pasteboard: pasteboard, directory: sandbox.root, defaults: sandbox.defaults)
         history.start()
         defer { history.stop() }
         #expect(history.items.isEmpty)

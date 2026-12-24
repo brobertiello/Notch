@@ -693,3 +693,94 @@ a critically damped spring's long tail made closing feel slow); expanding keeps 
   then every 15 s while playing — a third deliberate polling exception, limited to that view. The first
   time, macOS asks to let Notch control Spotify / Music (Automation). Browsers and the Web page keep the
   feed's position.
+
+## 2026-12-24 — Review fixes
+
+Found by a whole-project review; each has tests.
+
+- **Panel hot keys follow the page** (`PanelKeyPolicy`). The Web page's ⌘F / ⌘G / zoom keys are
+  registered only while the Web page shows (they used to be taken from the front app on every
+  page), and a hover-opened panel really takes no navigation keys: `openedByHover` was cleared
+  by `installCloseTriggers` before it was read.
+- **Private tabs don't reach Now Playing.** A private tab publishes "Private Tab" with no artist,
+  site or artwork (media keys and the notch's controls still work), and its playback is never
+  written to Recently played (`MediaHistory.records`).
+- **Approvals show what they approve.** The request card shows the whole command / path / tool
+  input (scrolling when long) instead of a two-line cut. When the one-line summary hides
+  something — a multi-line or >120-character command, a file outside the session's folder, a
+  tool with no summary — the closed notch and the peek offer **Review** (opens the card) instead
+  of a one-click Allow (`HookDecoding.needsReview`); the Home card follows the same rule
+  (`PendingPermission.quickAction` decides for all three). The "Always allow" button stays short
+  and counts its rules ("Always allow 2 rules"); a line under the buttons names every rule it
+  would save. The request card gets first claim on the page's height and its command box is as
+  tall as its text (up to a cap, then it scrolls).
+- **Hook server.** The token is new on every launch (it used to persist), and the bridge checks
+  that the process in `agents/pid` is alive before sending anything, so the files a crash leaves
+  behind can't send the token and a hook payload to whatever later binds that port. Still TCP on
+  loopback; a Unix-domain socket in the owner-only folder would remove the port entirely.
+- **Clipboard images live on disk.** Entries keep a SHA-256 digest instead of the PNG bytes;
+  the bytes are read when an entry is copied back, and thumbnails for saved images are made in
+  the background. Capturing an image decodes, encodes and hashes off the main thread. Entries
+  saved before the digest existed are only ever "the same" as themselves.
+- **Clipboard settings use injected defaults**, so the test suite no longer flips the real
+  "Pause history" switch.
+- **Weather.** A fetch reports back only while it is still the current one (generation counter):
+  changing city mid-fetch can't show the old city's weather, and `stop()` cancels the new fetch.
+- **Shelf.** Zipping items that share a file name numbers the repeats; a failed action removes
+  its work folder; `stop()` cancels running conversions (a video export is cancelled, not left
+  running).
+- **No display with a notch.** Unchanged: without "Show on external displays" there is no panel.
+  New: the menu bar item then offers "Show Notch on This Display" (turns that setting on), and
+  the toggle shortcut opens Settings › General instead of doing nothing.
+
+Not changed, by choice: with "Open on hover" on, a panel opened by click or shortcut still
+collapses when the pointer leaves (SPEC §1 says hover mode; the code comment said hover-opened only).
+
+## 2026-12-24 — Consistency pass
+
+- **One empty state.** Agents, Shelf, To-do and Clipboard use `PlaceholderContent` (symbol, what
+  is missing, how to fill it) like the Home cards and Media; the Agents page's empty state sits
+  in a card. The Clipboard's how-to line shows only when there are rows, in a wording that fits.
+- **Home rows fill the page.** `homeRowHeight` is 209 (was 200; SPEC §2.2 said 200 pt): two rows
+  and the gap are exactly `pageHeight`, so Home cards end where every other page's do.
+- **Tools columns are equal.** The page ring is 162 pt (was 168); with the presets beside it the
+  Pomodoro panel was wider than its column.
+- **"Pomodoro" on Home too** (was "Focus", which is also a phase name). "Claude agents" stays.
+- **Agents clock times** read as the user's clock does without AM/PM ("3:15", or "15:15" on a
+  24-hour clock; was "03:15" in the afternoon). Timeline ticks sit on whole minutes, every 1, 2,
+  5 or 10 minutes (were four even divisions, which skipped and repeated minutes).
+- **Session rows follow their session.** The list is one flat `ForEach` over headings and
+  sessions (`AgentSessionGroups.rows`); nested per-group loops left a row showing its old status
+  when its session moved to another group while the page was open.
+- **Text that was cut.** The approval card's title never gives way (the path does); the System
+  memory note puts swap on a second line; Home shelf names take two lines; the to-do delete
+  button sits over the row on hover instead of reserving width; the activity list fades at the
+  bottom instead of cutting a row in half; "0 of 0 done" is hidden.
+
+## 2026-12-24 — Redesign build (System, Agents, Home)
+
+Built from the approved mockups ("System A", "Agents · two columns", "Home · fuller cards").
+
+- **System charts run the full width of their tile** under the name, value and note, instead of
+  sitting in a strip beside a fixed label column (`system.chartHeight` 70 replaces
+  `tileLabelWidth`). Samples are spread over the whole width however few there are
+  (`SystemMath.graphPoints`), so a chart never starts as a sliver at the right. The memory note
+  is one line again now that it has the width. The sort menu is three buttons (CPU / Mem / Disk).
+- **Agents is two columns.** The right rail (context ring card, totals card) is gone; its figures
+  are one strip in the session's card (`AgentStats`), and plan limits are a compact card under
+  the session list. The approval card says which session a request is in, shows the queue chips
+  only when more than one request waits, and names the rules "Always allow" saves beside the
+  button instead of inside it. Tokens `agents.railWidth` and `contextRing` removed.
+- **The timeline shows at least 2 minutes** (was 5): a young session's bars were a few points wide.
+- **Home Pomodoro card** has a 104 pt ring (was 128) with the cycle, next phase and other timers
+  beside it. The other timers are 22 pt rings without a countdown inside: the time is in the
+  tooltip, and deleting one is in its context menu (the Tools page keeps the × button).
+- **Home Shelf card** is a 4 × 2 grid (was three previews with names). Names moved to one caption
+  line for the file under the pointer; past eight files the last place reads "+n" and opens the
+  Shelf tab, as does the new Open button.
+- **Home agents card** lists five sessions (three under a request, question or away row; was
+  three and two) and gives room the rows leave to the first session's latest activity. The rows
+  are counted (`AgentsHomeLayout`); the activity lines are whatever fits (`ViewThatFits`), so the
+  card cannot outgrow its row.
+- "System B" (one metric in focus) was drawn and not built.
+

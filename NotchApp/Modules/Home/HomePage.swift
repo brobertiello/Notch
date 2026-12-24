@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Home (SPEC §2.2): every enabled module's Home card on a 3-column grid (1.35fr · 1fr · 1fr,
-/// 200 pt rows) in `HomeGrid.order`, placed like CSS grid auto-flow so disabled modules' cards
+/// rows that fill the page) in `HomeGrid.order`, placed like CSS grid auto-flow so disabled modules' cards
 /// disappear and the rest reflow.
 struct HomePage: View {
     let registry: ModuleRegistry
@@ -53,7 +53,7 @@ struct Card<Content: View>: View {
     }
 }
 
-/// Stand-in for pages and cards whose milestone hasn't landed yet.
+/// The empty state every page and card shows: a symbol, what is missing, and how to fill it.
 struct PlaceholderContent: View {
     let icon: String
     let title: String
@@ -68,6 +68,9 @@ struct PlaceholderContent: View {
             Text(title).font(Theme.Fonts.ui(Theme.FontSize.title, weight: .semibold))
             Text(detail).font(Theme.Fonts.small).foregroundStyle(Theme.Colors.textTertiary)
         }
+        .multilineTextAlignment(.center)
+        .lineLimit(2)
+        .padding(.horizontal, Theme.Spacing.md)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

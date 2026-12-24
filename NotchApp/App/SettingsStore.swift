@@ -146,8 +146,6 @@ final class SettingsStore {
         } catch {
             Logger.app.error("Launch at login \(on ? "register" : "unregister") failed: \(error.localizedDescription)")
         }
-        notchCalibration = defaults.data(forKey: Key.notchCalibration)
-            .flatMap { try? JSONDecoder().decode(NotchCalibration.self, from: $0) } ?? .standard
         launchAtLogin = SMAppService.mainApp.status == .enabled
     }
 }

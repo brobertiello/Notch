@@ -34,6 +34,10 @@ struct HookEvent: Sendable {
     /// PreToolUse of a tool that puts a question to you at the end of a turn (the desktop app's
     /// wrap-up `ask`).
     var question: String?
+    /// Everything the tool call will run or touch, uncut (the whole command, path or input).
+    var toolDetail: String?
+    /// `toolSummary` leaves out something worth seeing before approving.
+    var needsReview = false
 }
 
 /// Minimal JSON value (Sendable) for passing parts of payloads through untouched.
@@ -105,6 +109,20 @@ struct PendingPermission: Identifiable, Equatable, Sendable {
     /// Human-readable rule for the "Always allow …" button ("Bash(npm test)").
     let ruleLabel: String?
     let receivedAt: Date
+    /// Everything it wants to run or touch, uncut; nil when `summary` already is.
+    var detail: String?
+    /// `summary` hides something worth seeing (more lines, a path outside the project, a tool
+    /// with no summary): the closed notch offers "Review" instead of a one-click "Allow".
+    var needsReview = false
+    /// Every rule "Always allow" would save.
+    var ruleLabels: [String] = []
+
+    /// What the request card shows in full.
+    var fullText: String { detail ?? summary }
+
+    /// The one-click answer the compact surfaces (closed notch, peek, Home card) may offer.
+    enum QuickAction: Equatable, Sendable { case allow, review, answer }
+    var quickAction: QuickAction { isQuestion ? .answer : needsReview ? .review : .allow }
 
     /// Tools whose "permission" is really a question for the user — pick an answer, approve a
     /// plan. Allow/Deny can't answer those: Claude shows its own picker and the notch points

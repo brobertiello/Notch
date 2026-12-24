@@ -35,8 +35,9 @@ enum HookInstaller {
     /// The bridge. Forwards stdin to Notch over localhost and prints only what Notch answers
     /// (a PermissionRequest decision or a status line). ALWAYS exits 0: for command hooks exit
     /// code 2 blocks the tool, and curl can exit with 2 — so its status is never passed on.
-    /// If Notch isn't running there's no port file / the connection is refused, and Claude
-    /// carries on as if the hook weren't there.
+    /// If Notch isn't running there's no port file, or the process named in the pid file is
+    /// gone (Notch crashed and left its files): the bridge sends nothing — not even the token —
+    /// and Claude carries on as if the hook weren't there.
     static func bridgeScript(directory: URL = directory(), permissionWait: Int) -> String {
         """
         #!/bin/sh
@@ -44,6 +45,8 @@ enum HookInstaller {
         # Never blocks Claude: always exits 0; prints only Notch's reply.
         dir='\(directory.path.replacingOccurrences(of: "'", with: "'\\''"))'
         port=$(cat "$dir/port" 2>/dev/null) || exit 0
+        pid=$(cat "$dir/pid" 2>/dev/null) || exit 0
+        kill -0 "$pid" 2>/dev/null || exit 0
         token=$(cat "$dir/token" 2>/dev/null) || exit 0
         case "$1" in
           PermissionRequest) wait=\(permissionWait) ;;

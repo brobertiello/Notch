@@ -154,10 +154,13 @@ struct PomodoroTray: View {
     let lineWidth: CGFloat
     let axis: Axis
     var captions = true
+    /// Home card: rings only, close together — no countdown inside, no caption, and deleting
+    /// moves to the ring's context menu.
+    var compact = false
 
     var body: some View {
         let layout = axis == .horizontal
-            ? AnyLayout(HStackLayout(alignment: .top, spacing: Theme.Spacing.xl))
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: compact ? Theme.Spacing.sm : Theme.Spacing.xl))
             : AnyLayout(VStackLayout(spacing: Theme.Spacing.sm))
         layout {
             ForEach(timer.timers.others) { slot in
@@ -167,7 +170,7 @@ struct PomodoroTray: View {
                 item(caption: "New") {
                     Button { timer.addTimer() } label: {
                         Image(systemName: "plus")
-                            .font(Theme.Fonts.ui(axis == .horizontal ? Theme.FontSize.section : Theme.FontSize.small, weight: .medium))
+                            .font(Theme.Fonts.ui(axis == .horizontal && !compact ? Theme.FontSize.section : Theme.FontSize.small, weight: .medium))
                             .foregroundStyle(Theme.Colors.textSecondary)
                             .frame(width: diameter, height: diameter)
                             .overlay(Circle().strokeBorder(Theme.Colors.todoCheckboxBorder, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3])))
@@ -191,11 +194,14 @@ struct PomodoroTray: View {
                     ZStack {
                         PomodoroRing(fraction: machine.fractionRemaining(at: date), diameter: diameter,
                                      lineWidth: lineWidth, color: machine.phase.color)
-                        Text(PomodoroText.clock(machine.remaining(at: date)))
-                            .font(Theme.Fonts.mono(axis == .horizontal ? Theme.FontSize.micro : Theme.FontSize.micro - 1))
-                            .monospacedDigit()
-                            .foregroundStyle(machine.isRunning ? Theme.Colors.textPrimary : Theme.Colors.textTertiary)
+                        if !compact {
+                            Text(PomodoroText.clock(machine.remaining(at: date)))
+                                .font(Theme.Fonts.mono(axis == .horizontal ? Theme.FontSize.micro : Theme.FontSize.micro - 1))
+                                .monospacedDigit()
+                                .foregroundStyle(machine.isRunning ? Theme.Colors.textPrimary : Theme.Colors.textTertiary)
+                        }
                     }
+                    .help(compact ? "Timer \(number) · \(machine.phase.label) · \(PomodoroText.clock(machine.remaining(at: date)))" : "")
                     .opacity(machine.isRunning ? 1 : 0.7)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Timer \(number), \(PomodoroText.spoken(machine, at: date))")
@@ -204,7 +210,11 @@ struct PomodoroTray: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Makes this the main timer")
+            .contextMenu {
+                if compact { Button("Delete Timer \(number)") { timer.removeTimer(slot.id) } }
+            }
             .overlay(alignment: .topTrailing) {
+                if !compact {
                 Button { timer.removeTimer(slot.id) } label: {
                     Image(systemName: "xmark")
                         .font(Theme.Fonts.ui(Theme.FontSize.micro - 3, weight: .bold))
@@ -217,12 +227,13 @@ struct PomodoroTray: View {
                 .offset(x: Theme.Spacing.sm, y: -Theme.Spacing.xs)
                 .help("Delete timer \(number)")
                 .accessibilityLabel("Delete timer \(number)")
+                }
             }
         }
     }
 
     @ViewBuilder private func item(caption: String, @ViewBuilder content: () -> some View) -> some View {
-        if axis == .horizontal && captions {
+        if axis == .horizontal && captions && !compact {
             VStack(spacing: Theme.Spacing.xs) {
                 content()
                 Text(caption)
@@ -299,8 +310,9 @@ extension PomodoroPhase {
     static let byLength: [PomodoroPhase] = allCases.sorted { $0.duration < $1.duration }
 }
 
-/// Home row-1 Focus card: the selected timer as a big ring (phase, countdown, play/pause and
-/// reset inside), the other timers stacked beside it with the dashed + to add one.
+/// Home row-1 Pomodoro card: the selected timer as a ring (phase, countdown, play/pause and
+/// reset inside); beside it where the cycle stands, what comes next, and the other timers as
+/// small rings with the dashed + to add one.
 struct PomodoroHomeCard: View {
     let timer: PomodoroTimer
 
@@ -309,7 +321,7 @@ struct PomodoroHomeCard: View {
         Card {
             VStack(spacing: Theme.Spacing.sm) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Focus")
+                    Text("Pomodoro") // the same name as on the Tools page
                         .font(Theme.Fonts.ui(Theme.FontSize.body, weight: .semibold))
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: Theme.Spacing.sm)
@@ -318,7 +330,7 @@ struct PomodoroHomeCard: View {
                         .foregroundStyle(Theme.Colors.textTertiary)
                 }
                 .lineLimit(1)
-                HStack {
+                HStack(spacing: Theme.Spacing.lg) {
                     PomodoroClock(machine: machine) { date in
                         ZStack {
                             PomodoroRing(fraction: machine.fractionRemaining(at: date), diameter: Theme.Size.pomodoroRingHome,
@@ -328,7 +340,7 @@ struct PomodoroHomeCard: View {
                                     .font(Theme.Fonts.ui(Theme.FontSize.micro))
                                     .foregroundStyle(Theme.Colors.textTertiary)
                                 Text(PomodoroText.clock(machine.remaining(at: date)))
-                                    .font(Theme.Fonts.mono(Theme.FontSize.headline, weight: .medium))
+                                    .font(Theme.Fonts.mono(Theme.FontSize.timerMedium, weight: .medium))
                                     .monospacedDigit()
                                     .foregroundStyle(machine.isRunning ? machine.phase.textColor : Theme.Colors.textPrimary)
                                     .accessibilityLabel(PomodoroText.spoken(machine, at: date))
@@ -343,15 +355,50 @@ struct PomodoroHomeCard: View {
                             }
                         }
                     }
-                    Spacer(minLength: Theme.Spacing.sm)
-                    PomodoroTray(timer: timer, diameter: Theme.Size.pomodoroSatelliteHome,
-                                 lineWidth: Theme.Size.pomodoroSatelliteHomeStroke, axis: .vertical)
+                    cycle(machine)
                 }
                 .frame(maxHeight: .infinity)
             }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Focus timers")
+    }
+
+    /// Beside the ring: the cycle's four sessions as dots, the next phase, the other timers.
+    private func cycle(_ machine: PomodoroMachine) -> some View {
+        let total = PomodoroMachine.focusSessionsPerLongBreak
+        let next = machine.nextPhase
+        return VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                Text("Session")
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                HStack(spacing: Theme.Spacing.xs) {
+                    ForEach(1...total, id: \.self) { index in
+                        Circle()
+                            .fill(index <= machine.sessionsReached ? Theme.Colors.pomodoro : Theme.Colors.track)
+                            .frame(width: Theme.Size.tabDot, height: Theme.Size.tabDot)
+                    }
+                    Text("\(machine.sessionsReached) of \(total)")
+                        .font(Theme.Fonts.ui(Theme.FontSize.micro))
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Session \(machine.sessionsReached) of \(total)")
+            VStack(alignment: .leading, spacing: 1) {
+                Text("Next · \(Int(next.duration / 60)) min")
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                Text(next.label)
+                    .font(Theme.Fonts.small)
+            }
+            .accessibilityElement(children: .combine)
+            Rectangle().fill(Theme.Colors.divider).frame(height: 1)
+            PomodoroTray(timer: timer, diameter: Theme.Size.pomodoroSatelliteHome,
+                         lineWidth: Theme.Size.pomodoroSatelliteHomeStroke, axis: .horizontal, compact: true)
+        }
+        .font(Theme.Fonts.caption)
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

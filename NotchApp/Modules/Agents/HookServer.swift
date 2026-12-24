@@ -78,9 +78,13 @@ final class HookResponder {
     }
 }
 
-/// Localhost-only HTTP listener for the `notch-hook` bridge. Writes its (random) port and a
-/// persistent secret token to Notch's Application Support folder (owner-only) where the bridge
+/// Localhost-only HTTP listener for the `notch-hook` bridge. Writes its (random) port, a secret
+/// token and its process id to Notch's Application Support folder (owner-only) where the bridge
 /// reads them; rejects anything without the token and anything from a browser (Origin header).
+///
+/// The token is new on every launch, so one that leaked is worth nothing after a relaunch. The
+/// pid is how the bridge tells a running Notch from the files a crash left behind: without it,
+/// the bridge would send the token and the hook payload to whichever process later bound that port.
 @MainActor
 final class HookServer {
     private let directory: URL
@@ -95,11 +99,21 @@ final class HookServer {
 
     private var portURL: URL { directory.appendingPathComponent("port") }
     private var tokenURL: URL { directory.appendingPathComponent("token") }
+    private var pidURL: URL { directory.appendingPathComponent("pid") }
 
     func start() throws {
         guard listener == nil else { return }
-        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        token = try loadOrCreateToken()
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        // Whoever created the folder first (another part of the module, an older build) may not
+        // have made it owner-only.
+        try fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        // Left by a launch that didn't quit cleanly; the port in it is no longer ours.
+        try? fm.removeItem(at: portURL)
+        try? fm.removeItem(at: pidURL)
+        token = try Self.makeToken()
+        try writePrivate(token, to: tokenURL)
+        try writePrivate(String(ProcessInfo.processInfo.processIdentifier), to: pidURL)
 
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: .ipv4(.loopback), port: .any)
@@ -129,7 +143,9 @@ final class HookServer {
     func stop() {
         listener?.cancel()
         listener = nil
-        try? FileManager.default.removeItem(at: portURL) // the bridge then no-ops
+        // The bridge then no-ops.
+        try? FileManager.default.removeItem(at: portURL)
+        try? FileManager.default.removeItem(at: pidURL)
     }
 
     private func accept(_ connection: NWConnection) {
@@ -174,22 +190,25 @@ final class HookServer {
         }
     }
 
-    private func loadOrCreateToken() throws -> String {
-        if let existing = try? String(contentsOf: tokenURL, encoding: .utf8), existing.count >= 32 {
-            return existing.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
+    /// 32 random bytes as hex.
+    private static func makeToken() throws -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { throw CocoaError(.fileWriteUnknown) }
-        let token = bytes.map { String(format: "%02x", $0) }.joined()
-        try token.write(to: tokenURL, atomically: true, encoding: .utf8)
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: tokenURL.path)
-        return token
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Replaces the file with one that is owner-only from the moment it exists.
+    private func writePrivate(_ text: String, to url: URL) throws {
+        let fm = FileManager.default
+        try? fm.removeItem(at: url)
+        guard fm.createFile(atPath: url.path, contents: Data(text.utf8), attributes: [.posixPermissions: 0o600]) else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: url.path])
+        }
     }
 
     private func writePort(_ port: UInt16) {
         do {
-            try String(port).write(to: portURL, atomically: true, encoding: .utf8)
-            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: portURL.path)
+            try writePrivate(String(port), to: portURL)
         } catch {
             Logger.agents.error("Writing the hook port failed: \(error.localizedDescription)")
         }

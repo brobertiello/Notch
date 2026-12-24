@@ -183,7 +183,7 @@ final class MediaController {
         nowPlaying = new
         if trackChanged {
             upNext = []
-            if let new { history.record(new) }
+            if let new, MediaHistory.records(new, inApp: inApp.state) { history.record(new) }
             recentlyPlayed = history.recent(excluding: new?.trackKey)
         }
         updateArtwork(trackChanged: trackChanged)

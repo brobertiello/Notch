@@ -12,11 +12,16 @@ struct AgentTimelineView: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: Theme.Size.agentsLaneLabelWidth)
                 GeometryReader { proxy in
-                    ForEach(Array(timeline.ticks.enumerated()), id: \.offset) { _, tick in
-                        Text(tick, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
-                            .font(Theme.Fonts.mono(Theme.FontSize.micro))
-                            .foregroundStyle(Theme.Colors.textTertiary)
-                            .offset(x: proxy.size.width * timeline.fraction(tick) + Theme.Spacing.xs)
+                    ForEach(timeline.ticks, id: \.self) { tick in
+                        let x = proxy.size.width * timeline.fraction(tick)
+                        // A tick too close to the right edge keeps its line but not its label.
+                        if proxy.size.width - x >= Theme.Size.agentsTickLabelWidth {
+                            Text(AgentText.clock(tick))
+                                .font(Theme.Fonts.mono(Theme.FontSize.micro))
+                                .foregroundStyle(Theme.Colors.textTertiary)
+                                .fixedSize()
+                                .offset(x: x + Theme.Spacing.xs)
+                        }
                     }
                 }
             }
@@ -32,7 +37,7 @@ struct AgentTimelineView: View {
                     GeometryReader { proxy in
                         ZStack(alignment: .leading) {
                             // Tick lines.
-                            ForEach(Array(timeline.ticks.enumerated()), id: \.offset) { _, tick in
+                            ForEach(timeline.ticks, id: \.self) { tick in
                                 Rectangle().fill(Theme.Colors.divider).frame(width: 1)
                                     .offset(x: proxy.size.width * timeline.fraction(tick))
                             }

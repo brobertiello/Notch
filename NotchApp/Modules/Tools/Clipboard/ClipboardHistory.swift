@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import CryptoKit
 import Observation
 import os
 
@@ -14,9 +15,14 @@ struct ClipboardItem: Identifiable, Codable, Equatable, Sendable {
     /// Name of the app that was frontmost when it was copied ("Xcode", "Safari").
     let sourceApp: String?
     let copiedAt: Date
-    /// Full image data (PNG) for images, so copying it back restores the image. Not part of
-    /// `clipboard.json`: stored once per image in its own file.
+    /// An image's PNG bytes while they are in hand: at capture, until `ClipboardHistory` has
+    /// written them to their own file. Entries in the history hold nil and the bytes are read
+    /// from that file on demand (`ClipboardHistory.imageData(for:)`), so fifty screenshots
+    /// don't sit in memory.
     let imageData: Data?
+    /// SHA-256 of the image's bytes: tells two images apart without holding either. nil for
+    /// non-images, and for images saved before entries carried it.
+    let imageDigest: String?
     /// Looks like a secret (password/token): shown this session, never written to disk.
     var isSensitive = false
     /// Pinned snippets stay at the top, aren't evicted and survive Clear.
@@ -25,27 +31,41 @@ struct ClipboardItem: Identifiable, Codable, Equatable, Sendable {
     /// images, stored in its own file rather than in `clipboard.json`.
     var richText: Data?
 
+    /// `imageDigest`: nil computes it from `imageData`.
     init(id: UUID, kind: Kind, text: String, sourceApp: String?, copiedAt: Date, imageData: Data?, isSensitive: Bool = false,
-         isPinned: Bool = false, richText: Data? = nil) {
+         isPinned: Bool = false, richText: Data? = nil, imageDigest: String? = nil) {
         self.id = id
         self.kind = kind
         self.text = text
         self.sourceApp = sourceApp
         self.copiedAt = copiedAt
         self.imageData = imageData
+        self.imageDigest = imageDigest ?? imageData.map(Self.digest)
         self.isSensitive = isSensitive
         self.isPinned = isPinned
         self.richText = richText
     }
 
-    private enum CodingKeys: String, CodingKey { case id, kind, text, sourceApp, copiedAt, pinned }
+    static func digest(_ data: Data) -> String {
+        SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The entry as the history keeps it: same identity and digest, bytes left to the file.
+    /// `copiedAt`: a new time when the entry is copied again.
+    func withoutImageData(copiedAt date: Date? = nil) -> ClipboardItem {
+        ClipboardItem(id: id, kind: kind, text: text, sourceApp: sourceApp, copiedAt: date ?? copiedAt, imageData: nil,
+                      isSensitive: isSensitive, isPinned: isPinned, richText: richText, imageDigest: imageDigest)
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, kind, text, sourceApp, copiedAt, pinned, imageDigest }
 
     init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         self.init(id: try c.decode(UUID.self, forKey: .id), kind: try c.decode(Kind.self, forKey: .kind),
                   text: try c.decode(String.self, forKey: .text), sourceApp: try c.decodeIfPresent(String.self, forKey: .sourceApp),
                   copiedAt: try c.decode(Date.self, forKey: .copiedAt), imageData: nil,
-                  isPinned: try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false)
+                  isPinned: try c.decodeIfPresent(Bool.self, forKey: .pinned) ?? false,
+                  imageDigest: try c.decodeIfPresent(String.self, forKey: .imageDigest))
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -56,10 +76,17 @@ struct ClipboardItem: Identifiable, Codable, Equatable, Sendable {
         try c.encodeIfPresent(sourceApp, forKey: .sourceApp)
         try c.encode(copiedAt, forKey: .copiedAt)
         if isPinned { try c.encode(true, forKey: .pinned) }
+        try c.encodeIfPresent(imageDigest, forKey: .imageDigest)
     }
 
-    /// The same content (text and image), wherever it was copied from.
-    func sameContent(as other: ClipboardItem) -> Bool { text == other.text && imageData == other.imageData }
+    /// The same content (text and image), wherever it was copied from. Images are compared by
+    /// digest; one saved without a digest is only ever the same as itself.
+    func sameContent(as other: ClipboardItem) -> Bool {
+        guard text == other.text else { return false }
+        guard kind == .image || other.kind == .image else { return true }
+        guard let imageDigest else { return id == other.id }
+        return imageDigest == other.imageDigest
+    }
 }
 
 /// Clipboard history. Polls `NSPasteboard.general.changeCount` every 0.5 s while running (the
@@ -77,7 +104,7 @@ final class ClipboardHistory {
     private(set) var copiedPlain = false
     var isPaused: Bool {
         didSet {
-            UserDefaults.standard.set(isPaused, forKey: Self.pausedKey)
+            defaults.set(isPaused, forKey: Self.pausedKey)
             if !isPaused { lastChangeCount = pasteboard.changeCount } // don't capture what was copied while paused
         }
     }
@@ -103,6 +130,7 @@ final class ClipboardHistory {
     nonisolated static let maxRichTextBytes = 1024 * 1024
 
     @ObservationIgnored private let pasteboard: NSPasteboard
+    @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private let imagesDirectory: URL
     @ObservationIgnored private var isStarted = false
@@ -110,6 +138,18 @@ final class ClipboardHistory {
     @ObservationIgnored private var lastChangeCount = 0
     @ObservationIgnored private var copiedFlashTask: Task<Void, Never>?
     @ObservationIgnored private var thumbnails: [UUID: NSImage] = [:]
+    @ObservationIgnored private var thumbnailRequests: Set<UUID> = []
+    /// Read by `image(for:)` and bumped when a thumbnail made in the background arrives, so
+    /// the rows showing it redraw.
+    private var thumbnailGeneration = 0
+    /// Image bytes on their way to disk: held only until their file is written.
+    @ObservationIgnored private var pendingImages: [UUID: Data] = [:]
+    /// Bumped by `stop()`: background work started before it reports to nobody.
+    @ObservationIgnored private var generation = 0
+
+    /// Image encoding, hashing and file I/O: off the main thread, one at a time.
+    nonisolated private static let ioQueue = DispatchQueue(label: "com.brobertiello.notch.clipboard-io", qos: .utility)
+    nonisolated static let thumbnailSide = 128
 
     /// Pasteboard markers apps set for secrets/ephemeral data (nspasteboard.org conventions).
     nonisolated static let skippedTypes: Set<String> = [
@@ -127,11 +167,12 @@ final class ClipboardHistory {
         "com.googlecode.iterm2", "dev.warp.Warp-Stable", "com.sublimetext.4", "com.jetbrains.intellij", "com.github.GitHubClient",
     ]
 
-    init(pasteboard: NSPasteboard = .general, directory: URL = TodoStore.defaultDirectory()) {
+    init(pasteboard: NSPasteboard = .general, directory: URL = TodoStore.defaultDirectory(), defaults: UserDefaults = .standard) {
         self.pasteboard = pasteboard
+        self.defaults = defaults
         fileURL = directory.appendingPathComponent("clipboard.json")
         imagesDirectory = directory.appendingPathComponent("ClipboardImages", isDirectory: true)
-        isPaused = UserDefaults.standard.bool(forKey: Self.pausedKey)
+        isPaused = defaults.bool(forKey: Self.pausedKey)
     }
 
     func start() {
@@ -149,11 +190,16 @@ final class ClipboardHistory {
 
     func stop() {
         isStarted = false
+        generation += 1
         timer?.invalidate()
         timer = nil
         copiedFlashTask?.cancel()
         copiedItemID = nil
         thumbnails = [:]
+        thumbnailRequests = []
+        // Let image writes already queued finish, so every saved entry has its file.
+        Self.ioQueue.sync {}
+        pendingImages = [:]
     }
 
     // MARK: Capture
@@ -172,23 +218,51 @@ final class ClipboardHistory {
             return
         }
         let front = NSWorkspace.shared.frontmostApplication
-        guard let item = Self.capture(from: pasteboard, sourceBundleID: front?.bundleIdentifier,
-                                      sourceName: front?.localizedName, at: Date()) else { return }
-        insert(item)
+        let name = front?.localizedName, date = Date()
+        guard Self.mayCapture(from: pasteboard, sourceBundleID: front?.bundleIdentifier) else { return }
+        if let item = Self.captureText(from: pasteboard, sourceBundleID: front?.bundleIdentifier, sourceName: name, at: date) {
+            insert(item)
+            return
+        }
+        // An image: take its bytes off the pasteboard here, then decode, encode and hash them
+        // off the main thread — a full-screen screenshot is tens of megabytes.
+        guard let raw = Self.rawImage(from: pasteboard) else { return }
+        let generation = generation
+        Self.ioQueue.async { [weak self] in
+            guard let item = Self.imageItem(from: raw, sourceName: name, at: date) else { return }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.isStarted, self.generation == generation else { return }
+                    self.insert(item)
+                }
+            }
+        }
     }
 
     private func insert(_ item: ClipboardItem) {
-        items = Self.inserting(item, into: items, limit: Self.limit)
-        if let data = item.imageData { writeImage(data, for: item.id) }
+        if let data = item.imageData { storeImage(data, for: item.id) }
+        items = Self.inserting(item.withoutImageData(), into: items, limit: Self.limit)
         if let rtf = item.richText, !item.isSensitive { writeRichText(rtf, for: item.id) }
         save()
     }
 
     /// Reads the pasteboard into an item, or nil if it must not be stored / has nothing usable.
+    /// Synchronous, image encoding included; `poll()` runs the same steps with the image part
+    /// off the main thread.
     nonisolated static func capture(from pasteboard: NSPasteboard, sourceBundleID: String?, sourceName: String?, at date: Date) -> ClipboardItem? {
-        let types = Set((pasteboard.types ?? []).map(\.rawValue))
-        guard types.isDisjoint(with: skippedTypes), !(sourceBundleID.map(ignoredApps.contains) ?? false) else { return nil }
+        guard mayCapture(from: pasteboard, sourceBundleID: sourceBundleID) else { return nil }
+        if let item = captureText(from: pasteboard, sourceBundleID: sourceBundleID, sourceName: sourceName, at: date) { return item }
+        return rawImage(from: pasteboard).flatMap { imageItem(from: $0, sourceName: sourceName, at: date) }
+    }
 
+    /// False for secrets and ephemeral data: the nspasteboard.org marker types, password managers.
+    nonisolated static func mayCapture(from pasteboard: NSPasteboard, sourceBundleID: String?) -> Bool {
+        let types = Set((pasteboard.types ?? []).map(\.rawValue))
+        return types.isDisjoint(with: skippedTypes) && !(sourceBundleID.map(ignoredApps.contains) ?? false)
+    }
+
+    /// Files, text and links (everything but images).
+    nonisolated private static func captureText(from pasteboard: NSPasteboard, sourceBundleID: String?, sourceName: String?, at date: Date) -> ClipboardItem? {
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
             return ClipboardItem(id: UUID(), kind: .file, text: urls.map(\.path).joined(separator: "\n"),
                                  sourceApp: sourceName, copiedAt: date, imageData: nil)
@@ -204,12 +278,22 @@ final class ClipboardHistory {
         if let url = (pasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL])?.first, !url.isFileURL {
             return ClipboardItem(id: UUID(), kind: .link, text: url.absoluteString, sourceApp: sourceName, copiedAt: date, imageData: nil)
         }
-        if let image = NSImage(pasteboard: pasteboard), let png = image.pngData(), png.count <= maxImageBytes {
-            let size = image.representations.first.map { "\($0.pixelsWide)×\($0.pixelsHigh)" } ?? ""
-            return ClipboardItem(id: UUID(), kind: .image, text: "Image \(size)".trimmingCharacters(in: .whitespaces),
-                                 sourceApp: sourceName, copiedAt: date, imageData: png)
-        }
         return nil
+    }
+
+    /// The pasteboard's image as the app that copied it wrote it (PNG or TIFF), undecoded.
+    nonisolated private static func rawImage(from pasteboard: NSPasteboard) -> Data? {
+        pasteboard.data(forType: .png) ?? pasteboard.data(forType: .tiff) ?? NSImage(pasteboard: pasteboard)?.tiffRepresentation
+    }
+
+    /// Decodes image bytes into an entry holding them as PNG ("Image 1280×800"); nil when
+    /// they aren't an image or the PNG is over `maxImageBytes`. The expensive step.
+    nonisolated static func imageItem(from raw: Data, sourceName: String?, at date: Date) -> ClipboardItem? {
+        guard let rep = NSBitmapImageRep(data: raw) else { return nil }
+        let isPNG = raw.starts(with: [0x89, 0x50, 0x4E, 0x47])
+        guard let png = isPNG ? raw : rep.representation(using: .png, properties: [:]), png.count <= maxImageBytes else { return nil }
+        return ClipboardItem(id: UUID(), kind: .image, text: "Image \(rep.pixelsWide)×\(rep.pixelsHigh)",
+                             sourceApp: sourceName, copiedAt: date, imageData: png)
     }
 
     // MARK: Pure helpers (unit-tested)
@@ -319,23 +403,20 @@ final class ClipboardHistory {
             let urls = item.text.split(separator: "\n").map { URL(fileURLWithPath: String($0)) as NSURL }
             pasteboard.writeObjects(urls)
         case .image:
-            if let data = item.imageData, let image = NSImage(data: data) { pasteboard.writeObjects([image]) }
+            if let data = imageData(for: item), let image = NSImage(data: data) { pasteboard.writeObjects([image]) }
         case .link:
             pasteboard.setString(item.text, forType: .string)
             if let url = URL(string: item.text) { pasteboard.setString(url.absoluteString, forType: .URL) }
         case .text, .code:
-            let alwaysPlain = UserDefaults.standard.bool(forKey: Self.plainTextKey)
+            let alwaysPlain = defaults.bool(forKey: Self.plainTextKey)
             if !plain, !alwaysPlain, let rtf = item.richText { pasteboard.setData(rtf, forType: .rtf) }
             pasteboard.setString(item.text, forType: .string)
         }
         lastChangeCount = pasteboard.changeCount // our own write: don't capture it
         let isText = item.kind == .text || item.kind == .code
-        let droppedFormatting = isText && item.richText != nil && UserDefaults.standard.bool(forKey: Self.plainTextKey)
-        if let data = item.imageData { writeImage(data, for: item.id) }
-        items = Self.inserting(ClipboardItem(id: item.id, kind: item.kind, text: item.text, sourceApp: item.sourceApp,
-                                             copiedAt: Date(), imageData: item.imageData, isSensitive: item.isSensitive,
-                                             isPinned: item.isPinned, richText: item.richText),
-                               into: items, limit: Self.limit)
+        let droppedFormatting = isText && item.richText != nil && defaults.bool(forKey: Self.plainTextKey)
+        if let data = item.imageData { storeImage(data, for: item.id) }
+        items = Self.inserting(item.withoutImageData(copiedAt: Date()), into: items, limit: Self.limit)
         save()
         flashCopied(item.id, plain: isText && (plain || droppedFormatting))
     }
@@ -388,26 +469,60 @@ final class ClipboardHistory {
         save()
     }
 
-    /// Small thumbnail for image items, decoded once (never the full-size image).
+    /// An image entry's PNG bytes: still in hand right after capture, otherwise read from its file.
+    func imageData(for item: ClipboardItem) -> Data? {
+        guard item.kind == .image else { return nil }
+        return item.imageData ?? pendingImages[item.id] ?? (try? Data(contentsOf: imageURL(for: item.id)))
+    }
+
+    /// Small thumbnail for image items, made once (never the full-size image). nil until it is
+    /// ready: for an image on disk it is made in the background and the row redraws when it arrives.
     func image(for item: ClipboardItem) -> NSImage? {
+        _ = thumbnailGeneration
         if let cached = thumbnails[item.id] { return cached }
-        guard let data = item.imageData, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        // Already small: use it as is (the thumbnailer would upscale).
-        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        let width = properties?[kCGImagePropertyPixelWidth] as? Int ?? .max
-        let height = properties?[kCGImagePropertyPixelHeight] as? Int ?? .max
-        if max(width, height) <= 128, let image = NSImage(data: data) {
+        guard item.kind == .image else { return nil }
+        if let data = item.imageData ?? pendingImages[item.id] {
+            let image = CGImageSourceCreateWithData(data as CFData, nil).flatMap(Self.thumbnailData).flatMap(NSImage.init(data:))
             thumbnails[item.id] = image
             return image
         }
-        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                  kCGImageSourceCreateThumbnailFromImageAlways: true,
-                  kCGImageSourceThumbnailMaxPixelSize: 128,
-                  kCGImageSourceCreateThumbnailWithTransform: true,
-              ] as CFDictionary) else { return nil }
-        let image = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
-        thumbnails[item.id] = image
-        return image
+        requestThumbnail(for: item.id)
+        return nil
+    }
+
+    private func requestThumbnail(for id: UUID) {
+        guard isStarted, thumbnailRequests.insert(id).inserted else { return }
+        let url = imageURL(for: id)
+        let generation = generation
+        Self.ioQueue.async { [weak self] in
+            let data = CGImageSourceCreateWithURL(url as CFURL, nil).flatMap(Self.thumbnailData)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.generation == generation else { return }
+                    self.thumbnailRequests.remove(id)
+                    guard let image = data.flatMap(NSImage.init(data:)) else { return }
+                    self.thumbnails[id] = image
+                    self.thumbnailGeneration += 1
+                }
+            }
+        }
+    }
+
+    /// PNG bytes of the image at no more than `thumbnailSide` on its longest side (as is when
+    /// it is already that small: the thumbnailer would upscale).
+    nonisolated private static func thumbnailData(_ source: CGImageSource) -> Data? {
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let width = properties?[kCGImagePropertyPixelWidth] as? Int ?? .max
+        let height = properties?[kCGImagePropertyPixelHeight] as? Int ?? .max
+        let image = max(width, height) <= thumbnailSide
+            ? CGImageSourceCreateImageAtIndex(source, 0, nil)
+            : CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceThumbnailMaxPixelSize: thumbnailSide,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+            ] as CFDictionary)
+        guard let image else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     }
 
     private func flashCopied(_ id: UUID, plain: Bool) {
@@ -436,9 +551,9 @@ final class ClipboardHistory {
                 item.richText = try? Data(contentsOf: richTextURL(for: item.id))
                 return item
             }
-            guard let image = try? Data(contentsOf: imageURL(for: item.id)) else { return nil }
-            return ClipboardItem(id: item.id, kind: item.kind, text: item.text, sourceApp: item.sourceApp,
-                                 copiedAt: item.copiedAt, imageData: image, isPinned: item.isPinned)
+            // The bytes stay in the file until the entry is copied or shown; an entry whose
+            // file is gone can't be either.
+            return FileManager.default.fileExists(atPath: imageURL(for: item.id).path) ? item : nil
         }
     }
 
@@ -454,10 +569,14 @@ final class ClipboardHistory {
         } catch {
             Logger.tools.error("Saving clipboard history failed: \(error.localizedDescription)")
         }
-        // Delete images whose entries are gone (evicted, removed, cleared).
-        let fm = FileManager.default
-        for file in (try? fm.contentsOfDirectory(atPath: imagesDirectory.path)) ?? [] where !keep.contains(file) {
-            try? fm.removeItem(at: imagesDirectory.appendingPathComponent(file))
+        // Delete images whose entries are gone (evicted, removed, cleared). On the I/O queue,
+        // so it runs after any image write queued before it.
+        let directory = imagesDirectory
+        Self.ioQueue.async {
+            let fm = FileManager.default
+            for file in (try? fm.contentsOfDirectory(atPath: directory.path)) ?? [] where !keep.contains(file) {
+                try? fm.removeItem(at: directory.appendingPathComponent(file))
+            }
         }
     }
 
@@ -481,16 +600,25 @@ final class ClipboardHistory {
         }
     }
 
-    /// Written once per image (at capture), so later saves never rewrite image bytes.
-    private func writeImage(_ data: Data, for id: UUID) {
-        let url = imageURL(for: id)
-        guard !FileManager.default.fileExists(atPath: url.path) else { return }
-        do {
-            try Self.makePrivateDirectory(imagesDirectory)
-            try data.write(to: url, options: .atomic)
-            try Self.protect(url)
-        } catch {
-            Logger.tools.error("Saving a clipboard image failed: \(error.localizedDescription)")
+    /// Writes an image's bytes to its file in the background, once per image; they stay
+    /// readable from memory (`pendingImages`) until the file exists.
+    private func storeImage(_ data: Data, for id: UUID) {
+        guard pendingImages[id] == nil else { return }
+        pendingImages[id] = data
+        let url = imageURL(for: id), directory = imagesDirectory
+        Self.ioQueue.async { [weak self] in
+            if !FileManager.default.fileExists(atPath: url.path) {
+                do {
+                    try Self.makePrivateDirectory(directory)
+                    try data.write(to: url, options: .atomic)
+                    try Self.protect(url)
+                } catch {
+                    Logger.tools.error("Saving a clipboard image failed: \(error.localizedDescription)")
+                }
+            }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { self?.pendingImages[id] = nil }
+            }
         }
     }
 
@@ -506,12 +634,5 @@ final class ClipboardHistory {
         values.isExcludedFromBackup = true
         var mutable = url
         try mutable.setResourceValues(values)
-    }
-}
-
-private extension NSImage {
-    func pngData() -> Data? {
-        guard let tiff = tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) else { return nil }
-        return rep.representation(using: .png, properties: [:])
     }
 }

@@ -1,17 +1,24 @@
 import AppKit
 
-/// Menu-bar item: Open, Settings…, Quit (plus a Debug menu in debug builds).
+/// Menu-bar item: Open, Settings…, Quit (plus a Debug menu in debug builds). When no display
+/// has a panel, Open becomes "Show Notch on This Display" (`NotchPlacement.menuAction`).
 @MainActor
-final class StatusItemController: NSObject {
+final class StatusItemController: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let menuAction: () -> NotchPlacement.MenuAction
     private let openAction: () -> Void
+    private let showOnThisDisplayAction: () -> Void
     private let openSettingsAction: () -> Void
+    private var openItem: NSMenuItem?
     #if DEBUG
     private let debugActivities: DebugActivities
     #endif
 
-    init(open: @escaping () -> Void, openSettings: @escaping () -> Void, activityCenter: ActivityCenter) {
+    init(menuAction: @escaping () -> NotchPlacement.MenuAction, open: @escaping () -> Void,
+         showOnThisDisplay: @escaping () -> Void, openSettings: @escaping () -> Void, activityCenter: ActivityCenter) {
+        self.menuAction = menuAction
         openAction = open
+        showOnThisDisplayAction = showOnThisDisplay
         openSettingsAction = openSettings
         #if DEBUG
         debugActivities = DebugActivities(center: activityCenter)
@@ -23,7 +30,10 @@ final class StatusItemController: NSObject {
         }
 
         let menu = NSMenu()
-        menu.addItem(item("Open Notch", #selector(openNotch), key: " ", modifiers: .function))
+        menu.delegate = self
+        let openItem = item(NotchPlacement.MenuAction.open.title, #selector(openNotch), key: " ", modifiers: .function)
+        self.openItem = openItem
+        menu.addItem(openItem)
         menu.addItem(item("Settings…", #selector(showSettings), key: ","))
         #if DEBUG
         menu.addItem(.separator())
@@ -41,7 +51,17 @@ final class StatusItemController: NSObject {
         return item
     }
 
-    @objc private func openNotch() { openAction() }
+    /// The first entry says what it will do: open the panel, or put one on this display.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        openItem?.title = menuAction().title
+    }
+
+    @objc private func openNotch() {
+        switch menuAction() {
+        case .open: openAction()
+        case .showOnThisDisplay: showOnThisDisplayAction()
+        }
+    }
     @objc private func showSettings() { openSettingsAction() }
 
     #if DEBUG

@@ -28,6 +28,12 @@ final class MediaHistory {
         tracks = (try? JSONDecoder().decode([PlayedTrack].self, from: Data(contentsOf: fileURL))) ?? []
     }
 
+    /// Whether a track that started playing belongs in Recently played.
+    /// Everything does, except what plays in one of the Web page's private tabs.
+    nonisolated static func records(_ nowPlaying: NowPlaying, inApp: InAppPlayback.State?) -> Bool {
+        !(nowPlaying.isInApp && inApp?.isPrivate == true)
+    }
+
     /// A track started: it moves to the front (or is added there).
     func record(_ nowPlaying: NowPlaying, at date: Date = Date()) {
         guard !nowPlaying.title.isEmpty else { return }

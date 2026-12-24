@@ -29,8 +29,10 @@ final class NotchWindowController {
     private var shrinkTarget: CGSize?
     private var clickMonitors: [Any] = []
     private var hotKeys: [HotKeyCenter.Token] = []
-    /// Arrows, Return, Space, Delete, P while the Shelf or Tools page shows (see `syncNavigationKeys`).
+    /// Arrows, Return, Space, Delete, P while the Shelf or Tools page shows (see `syncPanelKeys`).
     private var navigationKeys: [HotKeyCenter.Token] = []
+    /// ⌘F, ⌘G, zoom while the Web page shows (see `syncPanelKeys`).
+    private var pageShortcutKeys: [HotKeyCenter.Token] = []
     private var tabLoop: ObservationLoop?
     /// The panel opened by hovering ("Open on hover"): no keys are taken from the front app.
     private var openedByHover = false
@@ -110,7 +112,7 @@ final class NotchWindowController {
             apply(mode: model.mode, activity: activityCenter.current, animated: true)
         }
         tabLoop = ObservationLoop(read: { [weak self] in _ = self?.model.visibleTab }) { [weak self] in
-            self?.syncNavigationKeys()
+            self?.syncPanelKeys()
         }
     }
 
@@ -130,6 +132,10 @@ final class NotchWindowController {
     }
 
     func open(tab: ModuleID? = nil) {
+        open(tab: tab, byHover: false)
+    }
+
+    private func open(tab: ModuleID?, byHover: Bool) {
         // Hidden over a full-screen app: opening invisibly would swallow Esc/⌘N there.
         guard !isHidden else { return }
         if let tab { model.select(tab) }
@@ -140,7 +146,9 @@ final class NotchWindowController {
         expandedAt = Date()
         apply(mode: .expanded, activity: activityCenter.current, animated: true)
         installCloseTriggers()
-        syncNavigationKeys()
+        // After installing: installCloseTriggers starts from a clean slate, which clears this.
+        openedByHover = byHover
+        syncPanelKeys()
         // VoiceOver can only reach a key window; for its users the panel takes focus on open.
         if NSWorkspace.shared.isVoiceOverEnabled {
             panel.beginTextInput()
@@ -190,6 +198,7 @@ final class NotchWindowController {
             hostingView.layoutSubtreeIfNeeded()
         }
         activityLoop?.cancel()
+        tabLoop?.cancel()
         menuObservers.forEach(NotificationCenter.default.removeObserver)
         menuObservers = []
         removeCloseTriggers()
@@ -314,19 +323,6 @@ final class NotchWindowController {
                 model.select(order[index])
             }
         }
-        // Page shortcuts, for the Web page while it's showing.
-        let command = HotKeyCenter.Modifier.command, shift = HotKeyCenter.Modifier.shift
-        let pageKeys: [(UInt32, UInt32, PageCommand)] = [
-            (HotKeyCenter.Key.f, command, .find), (HotKeyCenter.Key.g, command, .findNext),
-            (HotKeyCenter.Key.g, command | shift, .findPrevious), (HotKeyCenter.Key.equal, command, .zoomIn),
-            (HotKeyCenter.Key.minus, command, .zoomOut), (HotKeyCenter.Key.zero, command, .actualSize),
-        ]
-        for (key, modifiers, pageCommand) in pageKeys {
-            registerHotKey(key, modifiers) { [weak self] in
-                guard self?.model.selectedTab == .web else { return }
-                NotificationCenter.default.post(name: NotchCommands.page, object: pageCommand)
-            }
-        }
     }
 
     private func registerEscape() {
@@ -345,32 +341,51 @@ final class NotchWindowController {
         } else if model.mode == .expanded {
             registerEscape()
         }
-        syncNavigationKeys()
+        syncPanelKeys()
     }
 
-    /// Takes the navigation keys only while they mean something: the panel is open (not by
-    /// hovering) on the Shelf or Tools page and nothing is being typed.
-    private func syncNavigationKeys() {
-        let wanted = model.mode == .expanded && !openedByHover && !panel.wantsKeyForTextInput
-            && [.shelf, .tools].contains(model.visibleTab)
-        if !wanted {
-            navigationKeys.forEach(HotKeyCenter.shared.unregister)
-            navigationKeys.removeAll()
-            return
-        }
-        guard navigationKeys.isEmpty else { return }
+    private typealias KeyBinding = (key: UInt32, modifiers: UInt32, command: PageCommand)
+
+    private static let navigationBindings: [KeyBinding] = {
         let none = HotKeyCenter.Modifier.none
-        let keys: [(UInt32, UInt32, PageCommand)] = [
+        return [
             (HotKeyCenter.Key.left, none, .moveLeft), (HotKeyCenter.Key.right, none, .moveRight),
             (HotKeyCenter.Key.up, none, .moveUp), (HotKeyCenter.Key.down, none, .moveDown),
             (HotKeyCenter.Key.returnKey, none, .activate), (HotKeyCenter.Key.returnKey, HotKeyCenter.Modifier.option, .alternate),
             (HotKeyCenter.Key.spaceBar, none, .preview), (HotKeyCenter.Key.delete, none, .delete), (HotKeyCenter.Key.p, none, .pin),
         ]
-        for (key, modifiers, command) in keys {
-            if let token = HotKeyCenter.shared.register(keyCode: key, modifiers: modifiers, handler: {
-                NotificationCenter.default.post(name: NotchCommands.page, object: command)
+    }()
+
+    private static let pageShortcutBindings: [KeyBinding] = {
+        let command = HotKeyCenter.Modifier.command, shift = HotKeyCenter.Modifier.shift
+        return [
+            (HotKeyCenter.Key.f, command, .find), (HotKeyCenter.Key.g, command, .findNext),
+            (HotKeyCenter.Key.g, command | shift, .findPrevious), (HotKeyCenter.Key.equal, command, .zoomIn),
+            (HotKeyCenter.Key.minus, command, .zoomOut), (HotKeyCenter.Key.zero, command, .actualSize),
+        ]
+    }()
+
+    /// Hot keys are global, so the panel holds each group only while it means something on the
+    /// visible page (`PanelKeyPolicy`); everything else stays with the front app.
+    private func syncPanelKeys() {
+        let wanted = PanelKeyPolicy.keys(mode: model.mode, openedByHover: openedByHover,
+                                         isEditing: panel.wantsKeyForTextInput, visibleTab: model.visibleTab)
+        sync(&navigationKeys, wanted: wanted.contains(.navigation), bindings: Self.navigationBindings)
+        sync(&pageShortcutKeys, wanted: wanted.contains(.pageShortcuts), bindings: Self.pageShortcutBindings)
+    }
+
+    private func sync(_ tokens: inout [HotKeyCenter.Token], wanted: Bool, bindings: [KeyBinding]) {
+        if !wanted {
+            tokens.forEach(HotKeyCenter.shared.unregister)
+            tokens.removeAll()
+            return
+        }
+        guard tokens.isEmpty else { return }
+        for binding in bindings {
+            if let token = HotKeyCenter.shared.register(keyCode: binding.key, modifiers: binding.modifiers, handler: {
+                NotificationCenter.default.post(name: NotchCommands.page, object: binding.command)
             }) {
-                navigationKeys.append(token)
+                tokens.append(token)
             }
         }
     }
@@ -386,6 +401,8 @@ final class NotchWindowController {
     private func removeCloseTriggers() {
         navigationKeys.forEach(HotKeyCenter.shared.unregister)
         navigationKeys.removeAll()
+        pageShortcutKeys.forEach(HotKeyCenter.shared.unregister)
+        pageShortcutKeys.removeAll()
         openedByHover = false
         clickMonitors.forEach(NSEvent.removeMonitor)
         clickMonitors.removeAll()
@@ -594,8 +611,7 @@ final class NotchWindowController {
             try? await Task.sleep(for: .seconds(Theme.Motion.peekDelay))
             guard let self, !Task.isCancelled, model.mode == .closed else { return }
             if settings.openOnHover {
-                openedByHover = true
-                open()
+                open(tab: nil, byHover: true)
             } else {
                 peek()
             }

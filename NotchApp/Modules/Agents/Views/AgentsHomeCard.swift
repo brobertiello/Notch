@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Home row-2 "Claude agents" card (spans 2 columns, Prototype ≈ lines 143–162): session count
-/// and 5-hour limit, the oldest pending request with inline Allow / Deny, then recent sessions.
+/// and plan limits, the oldest pending request with inline Allow / Deny, then sessions; room
+/// the rows leave shows the first session's latest activity (`AgentsHomeLayout`).
 struct AgentsHomeCard: View {
     let store: AgentStore
     /// Shown in the empty state while the hooks aren't installed.
@@ -27,17 +28,21 @@ struct AgentsHomeCard: View {
                             .padding(.bottom, Theme.Spacing.xs)
                     }
                     TimelineView(.everyMinute) { context in
+                        let listed = listedSessions
                         VStack(spacing: 0) {
-                            ForEach(listedSessions) { session in
+                            // No other session: the spare room goes to the one in the row above.
+                            if listed.isEmpty, let session = topRowSession { tail(session) }
+                            ForEach(listed) { session in
                                 AgentsHomeSessionRow(session: session, now: context.date) {
                                     store.selectedSessionID = session.id
                                     NotchCommands.open(.agents)
                                 }
+                                if session.id == listed.first?.id { tail(session) }
                             }
                         }
                     }
-                    Spacer(minLength: 0)
                 }
+                .frame(maxHeight: .infinity, alignment: .top)
             }
         }
         .accessibilityElement(children: .contain)
@@ -64,13 +69,48 @@ struct AgentsHomeCard: View {
     /// The most recent turn that ended asking you something (shown when no request is pending).
     private var askedSession: AgentSession? { store.sessions.first { $0.status == .asked } }
 
-    /// What needs you first (the Agents page's groups, in order), skipping the session in the row
-    /// above; three rows, or two under a request or question, so the card keeps its 200 pt height.
-    private var listedSessions: [AgentSession] {
+    /// The session the row above is about (a request's, or the one that asked), if any.
+    private var topRowSession: AgentSession? {
+        if let request = store.pending.first { return store.session(request.sessionID) }
+        return askedSession
+    }
+
+    /// What needs you first (the Agents page's groups, in order), skipping the session in the row above.
+    private var otherSessions: [AgentSession] {
         let shown = store.pending.first?.sessionID ?? askedSession?.id
-        let ordered = AgentSessionGroups.group(store.sessions).flatMap(\.sessions).filter { $0.id != shown }
+        return AgentSessionGroups.group(store.sessions).flatMap(\.sessions).filter { $0.id != shown }
+    }
+
+    private var listedSessions: [AgentSession] {
         let hasTopRow = store.pending.first != nil || askedSession != nil || !store.finishedWhileAway.isEmpty
-        return Array(ordered.prefix(hasTopRow ? 2 : 3))
+        return Array(otherSessions.prefix(AgentsHomeLayout.rows(sessions: otherSessions.count, hasTopRow: hasTopRow)))
+    }
+
+    /// The session's latest activity, newest first: as many lines as the room the rows leave holds.
+    private func tail(_ session: AgentSession) -> some View {
+        let items = AgentTimeline.activity(session, in: nil)
+        return ViewThatFits(in: .vertical) {
+            ForEach(Array((1...AgentsHomeLayout.maxTailLines).reversed()), id: \.self) { count in
+                tail(session, items: Array(items.prefix(count)))
+            }
+            Color.clear.frame(height: 0)
+        }
+    }
+
+    @ViewBuilder private func tail(_ session: AgentSession, items: [AgentActivity]) -> some View {
+        if !items.isEmpty {
+            VStack(spacing: Theme.Spacing.xs) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    AgentActivityLine(item: item, took: AgentText.took(item, next: index > 0 ? items[index - 1] : nil,
+                                                                      stillRunning: index == 0 && session.status == .working))
+                }
+            }
+            .padding(.vertical, Theme.Spacing.sm)
+            .padding(.horizontal, Theme.Spacing.md)
+            .background(RoundedRectangle(cornerRadius: Theme.Radius.row, style: .continuous).fill(Theme.Colors.agentsRowBg))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Latest activity in \(session.name)")
+        }
     }
 }
 
@@ -141,20 +181,31 @@ private struct AgentsHomePendingRow: View {
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("\(name) \(AgentText.verb(for: request)) \(request.summary)")
-            if request.isQuestion {
+            let prominent = AgentsButtonStyle.prominent(font: Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold),
+                                                        paddingV: Theme.Size.agentsHomeButtonPaddingV,
+                                                        paddingH: Theme.Spacing.md, radius: Theme.Radius.control)
+            if request.quickAction == .answer {
                 Button("Answer") { store.answer(request) }
-                    .buttonStyle(AgentsButtonStyle.prominent(font: Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold),
-                                                             paddingV: Theme.Size.agentsHomeButtonPaddingV,
-                                                             paddingH: Theme.Spacing.md, radius: Theme.Radius.control))
+                    .buttonStyle(prominent)
                     .fixedSize()
                     .accessibilityLabel(AgentText.answerTitle(for: request, in: store))
             } else {
-                Button("Allow") { store.decide(request, .allowOnce) }
-                    .buttonStyle(AgentsButtonStyle.prominent(font: Theme.Fonts.ui(Theme.FontSize.small, weight: .semibold),
-                                                             paddingV: Theme.Size.agentsHomeButtonPaddingV,
-                                                             paddingH: Theme.Spacing.md, radius: Theme.Radius.control))
+                if request.quickAction == .review {
+                    // The row shows one line of it: open the request card rather than allow blind.
+                    Button("Review") {
+                        store.selectedSessionID = request.sessionID
+                        NotchCommands.open(.agents)
+                    }
+                    .buttonStyle(prominent)
                     .fixedSize()
-                    .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
+                    .help("There is more to this request than fits here")
+                    .accessibilityLabel("Review \(AgentText.spoken(request)) before allowing")
+                } else {
+                    Button("Allow") { store.decide(request, .allowOnce) }
+                        .buttonStyle(prominent)
+                        .fixedSize()
+                        .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
+                }
                 Button("Deny") { store.decide(request, .deny) }
                     .buttonStyle(AgentsButtonStyle(fill: Theme.Colors.track, font: Theme.Fonts.small,
                                                    paddingV: Theme.Size.agentsHomeButtonPaddingV,

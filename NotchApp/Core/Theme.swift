@@ -246,7 +246,10 @@ enum Theme {
         static let panelPaddingSides: CGFloat = 20
         static let panelPaddingBottom: CGFloat = 20
         static let pageHeight: CGFloat = 430
-        static let homeRowHeight: CGFloat = 200
+        /// How much of a scrolling list's bottom edge fades out (see `bottomFade`).
+        static let scrollFade: CGFloat = 20
+        /// Two rows and the gap between them fill `pageHeight` exactly.
+        static let homeRowHeight: CGFloat = 209
         /// Relative width of the Home "Now playing" card (SPEC §2.2: 1.35fr · 1fr · 1fr).
         static let homeWideCardWeight: CGFloat = 1.35
         /// Letter spacing of the Today card's big date (display size).
@@ -302,7 +305,8 @@ enum Theme {
         /// Media page: the compact player (C) and the large-artwork layout (D).
         /// System tab.
         static let systemSideWidth: CGFloat = 250
-        static let systemTileLabelWidth: CGFloat = 132
+        /// A tile's chart, along its bottom edge.
+        static let systemChartHeight: CGFloat = 70
         static let systemProcessValueWidth: CGFloat = 52
         /// Closed-notch notices (meeting, battery, AirPods, alerts).
         static let noticePeekIcon: CGFloat = 24
@@ -347,9 +351,10 @@ enum Theme {
         static let pomodoroRingEarStroke: CGFloat = 3
         static let pomodoroRingPeek: CGFloat = 36
         static let pomodoroRingPeekStroke: CGFloat = 4
-        static let pomodoroRingHome: CGFloat = 128
+        static let pomodoroRingHome: CGFloat = 104
         static let pomodoroRingHomeStroke: CGFloat = 6
-        static let pomodoroRingPage: CGFloat = 168
+        /// With the presets beside it, as wide as a Tools column allows.
+        static let pomodoroRingPage: CGFloat = 162
         static let pomodoroRingPageStroke: CGFloat = 7
         /// Space between the phase chips and the Tools-page ring.
         static let pomodoroRingPageGap: CGFloat = 12
@@ -368,7 +373,7 @@ enum Theme {
         static let pomodoroListRowPaddingV: CGFloat = 6
         static let pomodoroListGap: CGFloat = 6
         /// The other timers' small rings: stacked beside the Home ring, in a row under the Tools one.
-        static let pomodoroSatelliteHome: CGFloat = 38
+        static let pomodoroSatelliteHome: CGFloat = 22
         static let pomodoroSatelliteHomeStroke: CGFloat = 3
         static let pomodoroSatelliteTools: CGFloat = 50
         static let pomodoroSatelliteToolsStroke: CGFloat = 4
@@ -391,11 +396,16 @@ enum Theme {
         static let clipboardThumbnail: CGFloat = 16
         static let clipboardThumbnailRadius: CGFloat = 4
 
-        static let agentsSessionListWidth: CGFloat = 236
+        static let agentsSessionListWidth: CGFloat = 248
         /// Home agents card: the 5-hour and weekly meters in its header.
         static let agentsHomeLimitBarWidth: CGFloat = 36
         /// Agents page: the right rail (plan limits, context, totals) and the selected agent's timeline.
-        static let agentsRailWidth: CGFloat = 172
+        /// The selected session's figures, in one strip in its card.
+        static let agentsStatStripHeight: CGFloat = 34
+        static let agentsStatRing: CGFloat = 18
+        /// Plan limits under the session list: "5-hour" · bar · "42% · 4:10".
+        static let agentsLimitLabelWidth: CGFloat = 44
+        static let agentsLimitDetailWidth: CGFloat = 72
         static let agentsLaneLabelWidth: CGFloat = 96
         static let agentsLaneHeight: CGFloat = 24
         static let agentsBarHeight: CGFloat = 10
@@ -417,13 +427,16 @@ enum Theme {
         static let agentsToolIconWidth: CGFloat = 14
         static let agentsToolNameWidth: CGFloat = 40
         static let agentsTookWidth: CGFloat = 30
-        static let agentsContextRing: CGFloat = 44
+        /// Room a timeline tick's time label needs to its right.
+        static let agentsTickLabelWidth: CGFloat = 36
         /// Subagent rows sit under their session, indented past a guide line.
         static let agentsSubagentIndent: CGFloat = 14
         /// Lines up a finished task's message with its name (past the status dot).
         static let agentsAwayIndent: CGFloat = 16
         static let agentsActivityGap: CGFloat = 7
         static let agentsDetailsGap: CGFloat = 18
+        /// The request card's command box grows with its text up to this, then scrolls.
+        static let agentsCommandMaxHeight: CGFloat = 96
         static let agentsGaugesWidth: CGFloat = 160
         static let agentsGaugeHeight: CGFloat = 4
         static let agentsHomeNameWidth: CGFloat = 90

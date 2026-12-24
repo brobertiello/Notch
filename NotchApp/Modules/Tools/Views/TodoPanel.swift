@@ -14,10 +14,7 @@ struct TodoPanel: View {
                 VStack(alignment: .leading, spacing: Theme.Spacing.sm) {
                     header
                     if store.items.isEmpty {
-                        Text("No tasks yet")
-                            .font(Theme.Fonts.small)
-                            .foregroundStyle(Theme.Colors.textTertiary)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        PlaceholderContent(icon: "checklist", title: "No tasks yet", detail: "Add one below")
                     } else {
                         ScrollView(.vertical, showsIndicators: false) {
                             LazyVStack(alignment: .leading, spacing: Theme.Size.todoRowGap) {
@@ -49,9 +46,11 @@ struct TodoPanel: View {
                     .accessibilityLabel("Synced with Reminders list \(list)")
             }
             Spacer(minLength: Theme.Spacing.sm)
-            Text("\(store.doneCount) of \(store.items.count) done")
-                .font(Theme.Fonts.caption)
-                .foregroundStyle(Theme.Colors.textTertiary)
+            if !store.items.isEmpty { // "0 of 0 done" says nothing
+                Text("\(store.doneCount) of \(store.items.count) done")
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.textTertiary)
+            }
         }
         .lineLimit(1)
     }
@@ -93,31 +92,31 @@ private struct TodoRow: View {
     @State private var isHovering = false
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button { store.toggle(item.id) } label: {
-                HStack(spacing: Theme.Spacing.md) {
-                    TodoCheckbox(isDone: item.done)
-                    Text(item.text)
-                        .font(Theme.Fonts.body)
-                        .foregroundStyle(item.done ? Theme.Colors.textTertiary : Theme.Colors.textPrimary)
-                        .strikethrough(item.done, color: Theme.Colors.textTertiary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                }
-                .padding(.vertical, Theme.Size.todoRowPaddingV)
-                .padding(.horizontal, Theme.Spacing.xs)
+        Button { store.toggle(item.id) } label: {
+            HStack(spacing: Theme.Spacing.md) {
+                TodoCheckbox(isDone: item.done)
+                Text(item.text)
+                    .font(Theme.Fonts.body)
+                    .foregroundStyle(item.done ? Theme.Colors.textTertiary : Theme.Colors.textPrimary)
+                    .strikethrough(item.done, color: Theme.Colors.textTertiary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
             }
-            .buttonStyle(ToolsPlainButtonStyle())
-            .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
-                .fill(isFocused ? Theme.Colors.surfaceRaised : .clear))
-            .overlay { if isFocused { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.Colors.accent, lineWidth: 2) } }
-            .accessibilityLabel(item.text)
-            .accessibilityValue(item.done ? "Done" : "Not done")
-            .accessibilityHint("Toggles the task")
-            .accessibilityAddTraits(item.done ? .isSelected : [])
-            .accessibilityAction(named: "Delete") { store.remove(item.id) }
-
+            .padding(.vertical, Theme.Size.todoRowPaddingV)
+            .padding(.horizontal, Theme.Spacing.xs)
+        }
+        .buttonStyle(ToolsPlainButtonStyle())
+        .background(RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
+            .fill(isFocused ? Theme.Colors.surfaceRaised : .clear))
+        .overlay { if isFocused { RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous).strokeBorder(Theme.Colors.accent, lineWidth: 2) } }
+        .accessibilityLabel(item.text)
+        .accessibilityValue(item.done ? "Done" : "Not done")
+        .accessibilityHint("Toggles the task")
+        .accessibilityAddTraits(item.done ? .isSelected : [])
+        .accessibilityAction(named: "Delete") { store.remove(item.id) }
+        // The × sits over the row's trailing edge on hover, so the text keeps the full width.
+        .overlay(alignment: .trailing) {
             Button { store.remove(item.id) } label: {
                 Image(systemName: "xmark")
                     .font(Theme.Fonts.ui(Theme.FontSize.caption, weight: .semibold))
@@ -125,6 +124,11 @@ private struct TodoRow: View {
                     .frame(width: Theme.Size.minTouchTarget, height: Theme.Size.minTouchTarget)
             }
             .buttonStyle(ToolsPlainButtonStyle())
+            .padding(.leading, Theme.Spacing.lg)
+            .background {
+                let fill = isFocused ? Theme.Colors.surfaceRaised : Theme.Colors.surface
+                LinearGradient(colors: [fill.opacity(0), fill], startPoint: .leading, endPoint: .center)
+            }
             .help("Delete")
             .accessibilityLabel("Delete \(item.text)")
             // Hover-only affordance; VoiceOver uses the row's Delete action instead.

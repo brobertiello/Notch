@@ -48,16 +48,17 @@ extension WebBrowser: InAppPlaybackControls {
         }
         nowPlayingTabID = tab.id
         let site = Self.displayHost(tab.url)
-        let item = WebNowPlaying.Item(title: media.title ?? tab.displayTitle, artist: media.artist ?? site ?? "Web", state: media)
-        nowPlaying.publish(item, artwork: artwork(for: tab, media), handlers: WebNowPlaying.Handlers(
+        // Before publishing: the Media module hears about it through the system feed, and must
+        // already know a private tab is behind it.
+        playback.update(InAppPlayback.State(media: media, site: site, isPrivate: tab.isPrivate))
+        let item = WebNowPlaying.Item(media: media, tabTitle: tab.displayTitle, site: site, isPrivate: tab.isPrivate)
+        nowPlaying.publish(item, artwork: tab.isPrivate ? nil : artwork(for: tab, media), handlers: WebNowPlaying.Handlers(
             toggle: { [weak self] in self?.mediaCommand("toggle") },
             play: { [weak self] in self?.mediaCommand("play") },
             pause: { [weak self] in self?.mediaCommand("pause") },
             skip: { [weak self] in self?.mediaCommand("skip", $0) },
             seek: { [weak self] in self?.mediaCommand("seek", $0) }
         ))
-        playback.update(InAppPlayback.State(isPlaying: media.isPlaying, isMuted: media.isMuted, hasVideo: media.hasVideo,
-                                            isPictureInPicture: media.isPictureInPicture, site: site))
     }
 
     /// "www.example.com" → "example.com".

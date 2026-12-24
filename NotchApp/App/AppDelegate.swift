@@ -42,8 +42,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         screenManager.start()
         settings.applyLaunchAtLoginDefaultIfNeeded()
 
+        // The shortcut (or a module) asked for the panel and no display has one: show where
+        // to turn it on rather than doing nothing.
+        screenManager.onNoPanel = { [weak self] in self?.showSettingsWindow(section: .general) }
+
         statusItem = StatusItemController(
-            open: { [weak self] in self?.screenManager.activeController?.open() },
+            menuAction: { [weak self] in NotchPlacement.menuAction(panelCount: self?.screenManager.panelCount ?? 0) },
+            open: { [weak self] in self?.screenManager.open() },
+            showOnThisDisplay: { [weak self] in self?.screenManager.showOnThisDisplay() },
             openSettings: { [weak self] in self?.showSettingsWindow() },
             activityCenter: activityCenter
         )

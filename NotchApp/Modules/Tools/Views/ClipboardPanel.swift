@@ -21,12 +21,13 @@ struct ClipboardPanel: View {
                 if !history.items.isEmpty { searchField }
                 let visible = history.visibleItems
                 if visible.isEmpty {
-                    Text(history.items.isEmpty ? (history.isPaused ? "History is paused" : "Copy something — it shows up here")
-                                               : "Nothing matches “\(history.query)”")
-                        .font(Theme.Fonts.small)
-                        .foregroundStyle(Theme.Colors.textTertiary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if !history.items.isEmpty {
+                        PlaceholderContent(icon: "magnifyingglass", title: "No matches", detail: "Nothing matches “\(history.query)”")
+                    } else if history.isPaused {
+                        PlaceholderContent(icon: "pause.circle", title: "History is paused", detail: "Resume to keep what you copy")
+                    } else {
+                        PlaceholderContent(icon: "doc.on.clipboard", title: "Nothing copied yet", detail: "Copy something — it shows up here")
+                    }
                 } else {
                     ScrollView(.vertical, showsIndicators: false) {
                         LazyVStack(alignment: .leading, spacing: Theme.Spacing.sm) {
@@ -40,10 +41,19 @@ struct ClipboardPanel: View {
                     }
                     .frame(maxHeight: .infinity)
                 }
-                Text(showsHints ? "↑↓ select · ⏎ copy · ⌥⏎ paste · P pin · ⌫ remove" : "Click to copy · ⌥-click to paste · ⇧ plain text")
+                // How to use the rows; nothing to explain while there are none.
+                if !visible.isEmpty {
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(showsHints ? ["↑↓ select · ⏎ copy · ⌥⏎ paste · P pin · ⌫ remove", "↑↓ · ⏎ copy · ⌥⏎ paste · P pin"]
+                                           : ["Click to copy · ⌥-click to paste · ⇧ plain text", "Click copies · ⌥ pastes · ⇧ plain text"],
+                                id: \.self) { hint in
+                            Text(hint).fixedSize()
+                        }
+                    }
                     .font(Theme.Fonts.caption)
                     .foregroundStyle(Theme.Colors.textTertiary)
                     .lineLimit(1)
+                }
             }
         }
         .accessibilityElement(children: .contain)

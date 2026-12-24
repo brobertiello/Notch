@@ -212,11 +212,22 @@ enum AgentText {
         }
     }
 
+    /// A wall-clock time the way the user's clock reads, without AM/PM: "3:15" on a 12-hour
+    /// clock, "15:15" on a 24-hour one. (Not "03:15" in the afternoon.)
+    static func clock(_ date: Date, locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        // "h:mm a" or "HH:mm" for this locale and the user's 12/24-hour setting, minus the "a".
+        let pattern = DateFormatter.dateFormat(fromTemplate: "jmm", options: 0, locale: locale) ?? "HH:mm"
+        formatter.dateFormat = pattern.replacingOccurrences(of: "a", with: "").trimmingCharacters(in: .whitespaces)
+        return formatter.string(from: date)
+    }
+
     /// How long an activity lasted: until the next one, or "now" while it's still running.
     /// "BASH · SWIFT TEST · 3:31 – 3:38" over the activity narrowed to one timeline bar.
     static func segmentTitle(_ segment: AgentTimeline.Segment) -> String {
-        let format = Date.FormatStyle.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()
-        return "\(segment.label.uppercased()) · \(segment.start.formatted(format)) – \(segment.end.formatted(format))"
+        return "\(segment.label.uppercased()) · \(clock(segment.start)) – \(clock(segment.end))"
     }
 
     static func took(_ item: AgentActivity, next: AgentActivity?, stillRunning: Bool) -> String {
@@ -341,6 +352,11 @@ enum AgentText {
         return summary.isEmpty ? "\(request.toolName)?" : "\(request.toolName) \(summary)?"
     }
 
+    /// Every rule "Always allow" saves, one per line, for the button's tooltip and VoiceOver.
+    static func alwaysAllowHelp(_ request: PendingPermission) -> String {
+        "Always allow " + request.ruleLabels.joined(separator: "\n")
+    }
+
     /// "Allowed npm test" style VoiceOver phrase for the request ("Bash: npm test").
     static func spoken(_ request: PendingPermission) -> String {
         request.summary.isEmpty ? request.toolName : "\(request.toolName): \(request.summary)"
@@ -373,11 +389,97 @@ enum AgentText {
         return count >= 1_000 ? "\(Int((Double(count) / 1_000).rounded()))K" : "\(count)"
     }
 
+    /// One limit on one line: "42% · 4:10" (resets today), "18% · Mon" (another day), "42%"
+    /// (no reset time known), "—" (no reading yet).
+    static func limitDetail(percent: Double?, resetsAt: Date?, now: Date = Date(),
+                            locale: Locale = .current, timeZone: TimeZone = .current) -> String {
+        guard let percent else { return "—" }
+        let share = Self.percent(percent)
+        guard let resetsAt, resetsAt > now else { return share }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        if calendar.isDate(resetsAt, inSameDayAs: now) { return "\(share) · \(clock(resetsAt, locale: locale, timeZone: timeZone))" }
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = timeZone
+        formatter.setLocalizedDateFormatFromTemplate("EEE")
+        return "\(share) · \(formatter.string(from: resetsAt))"
+    }
+
     /// "resets 4:30 PM" (today), "resets Mon" (later this week), nil when unknown or past.
     static func resets(_ date: Date?, now: Date = Date()) -> String? {
         guard let date, date > now else { return nil }
         let sameDay = Calendar.current.isDate(date, inSameDayAs: now)
         return "resets " + (sameDay ? date.formatted(date: .omitted, time: .shortened)
                                     : date.formatted(.dateTime.weekday(.abbreviated).hour().minute()))
+    }
+}
+
+/// One line of a session's activity: the time, a tool call (colored dot, tool, what it ran or
+/// touched) or another event as text, and how long it took.
+struct AgentActivityLine: View {
+    let item: AgentActivity
+    let took: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.sm) {
+            Text(AgentText.clock(item.time))
+                .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                .foregroundStyle(Theme.Colors.textTertiary)
+                .frame(width: Theme.Size.agentsActivityTimeWidth, alignment: .leading)
+            if let tool = item.tool {
+                Circle()
+                    .fill(AgentText.toolColor(tool))
+                    .frame(width: Theme.Size.tabDot, height: Theme.Size.tabDot)
+                    .accessibilityHidden(true)
+                Text(tool)
+                    .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                    .foregroundStyle(Theme.Colors.textSecondary)
+                    .frame(width: Theme.Size.agentsToolNameWideWidth, alignment: .leading)
+                Text(item.detail ?? "")
+                    .font(Theme.Fonts.mono(Theme.FontSize.caption))
+                    .foregroundStyle(Theme.Colors.agentsCommandText)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(item.text)
+                    .font(Theme.Fonts.caption)
+                    .foregroundStyle(Theme.Colors.textTertiary)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Text(took)
+                .font(Theme.Fonts.mono(Theme.FontSize.micro))
+                .foregroundStyle(Theme.Colors.textTertiary)
+                .frame(width: Theme.Size.agentsTookWidth, alignment: .trailing)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.time.formatted(date: .omitted, time: .shortened)), \(item.text)\(took.isEmpty ? "" : ", \(took)")")
+    }
+}
+
+/// The selected session's figures, for the strip in its card.
+@MainActor
+enum AgentStats {
+    struct Stat: Equatable, Identifiable {
+        var id: String { label }
+        let value: String
+        let label: String
+        /// Set for a share of something (context): drawn as a ring.
+        var fraction: Double?
+    }
+
+    /// Context and cost once the status line (or transcript) has reported them, then the counts.
+    static func make(_ session: AgentSession) -> [Stat] {
+        func count(_ number: Int, _ one: String, _ many: String) -> Stat { Stat(value: "\(number)", label: number == 1 ? one : many) }
+        var stats: [Stat] = []
+        if let percent = session.usage.contextPercent {
+            stats.append(Stat(value: AgentText.percent(percent), label: "context", fraction: percent / 100))
+        }
+        if let cost = session.usage.costUSD { stats.append(Stat(value: AgentText.cost(cost), label: "cost")) }
+        return stats + [count(session.filesTouched.count, "file", "files"),
+                        count(session.recent.filter { $0.tool != nil }.count, "tool call", "tool calls"),
+                        count(session.subagents.count, "subagent", "subagents")]
     }
 }

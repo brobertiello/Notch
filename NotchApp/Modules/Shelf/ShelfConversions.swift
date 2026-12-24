@@ -112,32 +112,77 @@ enum ShelfConversions {
         return folder
     }
 
+    /// Runs `body` with a fresh work folder. The folder is kept when `body` returns (its
+    /// result lives there until the store moves it onto the Shelf) and removed when it throws.
+    static func withWorkFolder<T>(_ body: (URL) throws -> T) throws -> T {
+        let folder = try workFolder()
+        do {
+            return try body(folder)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    /// The same, for work that suspends.
+    static func withWorkFolder<T>(_ body: (URL) async throws -> T) async throws -> T {
+        let folder = try workFolder()
+        do {
+            return try await body(folder)
+        } catch {
+            try? FileManager.default.removeItem(at: folder)
+            throw error
+        }
+    }
+
+    /// File names made unique for one folder: a repeat gets a number before its extension
+    /// ("image.png", "image 2.png"), like Finder. Case-insensitive, as the default file system is.
+    static func uniqueNames(_ names: [String]) -> [String] {
+        var taken = Set(names.map { $0.lowercased() })
+        var seen: Set<String> = []
+        return names.map { name in
+            guard !seen.insert(name.lowercased()).inserted else { return name }
+            let ext = (name as NSString).pathExtension
+            let base = (name as NSString).deletingPathExtension
+            var number = 2
+            var candidate: String
+            repeat {
+                candidate = ext.isEmpty ? "\(base) \(number)" : "\(base) \(number).\(ext)"
+                number += 1
+            } while !taken.insert(candidate.lowercased()).inserted
+            seen.insert(candidate.lowercased())
+            return candidate
+        }
+    }
+
     static func convertImage(_ source: URL, to format: ShelfImageFormat, resize: ShelfResize? = nil) throws -> URL {
         guard let image = CGImageSourceCreateWithURL(source as CFURL, nil) else { throw ShelfConversionError.unreadable }
-        let output = try workFolder().appendingPathComponent(
-            outputName(for: source.lastPathComponent, extension: format.fileExtension, suffix: resize?.suffix))
-        guard let destination = CGImageDestinationCreateWithURL(output as CFURL, format.type.identifier as CFString, 1, nil) else {
-            throw ShelfConversionError.unwritable
-        }
-        let properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.85]
-        if let resize {
-            let size = pixelSize(image)
-            guard let longest = resize.longestSide(for: size) else { throw ShelfConversionError.alreadySmall }
-            let options: [CFString: Any] = [
-                kCGImageSourceCreateThumbnailFromImageAlways: true,
-                kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: longest,
-            ]
-            guard let scaled = CGImageSourceCreateThumbnailAtIndex(image, 0, options as CFDictionary) else {
-                throw ShelfConversionError.unreadable
+        return try withWorkFolder { folder in
+            let output = folder.appendingPathComponent(
+                outputName(for: source.lastPathComponent, extension: format.fileExtension, suffix: resize?.suffix))
+            guard let destination = CGImageDestinationCreateWithURL(output as CFURL, format.type.identifier as CFString, 1, nil) else {
+                throw ShelfConversionError.unwritable
             }
-            CGImageDestinationAddImage(destination, scaled, properties as CFDictionary)
-        } else {
-            // Keeps the metadata (orientation, color profile, capture details).
-            CGImageDestinationAddImageFromSource(destination, image, 0, properties as CFDictionary)
+            let properties: [CFString: Any] = [kCGImageDestinationLossyCompressionQuality: 0.85]
+            if let resize {
+                let size = pixelSize(image)
+                guard let longest = resize.longestSide(for: size) else { throw ShelfConversionError.alreadySmall }
+                let options: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: longest,
+                ]
+                guard let scaled = CGImageSourceCreateThumbnailAtIndex(image, 0, options as CFDictionary) else {
+                    throw ShelfConversionError.unreadable
+                }
+                CGImageDestinationAddImage(destination, scaled, properties as CFDictionary)
+            } else {
+                // Keeps the metadata (orientation, color profile, capture details).
+                CGImageDestinationAddImageFromSource(destination, image, 0, properties as CFDictionary)
+            }
+            guard CGImageDestinationFinalize(destination) else { throw ShelfConversionError.unwritable }
+            return output
         }
-        guard CGImageDestinationFinalize(destination) else { throw ShelfConversionError.unwritable }
-        return output
     }
 
     private static func pixelSize(_ source: CGImageSource) -> CGSize {
@@ -147,46 +192,60 @@ enum ShelfConversions {
         return CGSize(width: width, height: height)
     }
 
+    /// Cancelling the calling task cancels the export.
     static func compressVideo(_ source: URL, preset: ShelfVideoPreset) async throws -> URL {
         let asset = AVURLAsset(url: source)
         guard let session = AVAssetExportSession(asset: asset, presetName: preset.exportPreset) else {
             throw ShelfConversionError.exportFailed("this video can't be compressed with that preset")
         }
-        let output = try workFolder().appendingPathComponent(
-            outputName(for: source.lastPathComponent, extension: "mp4", suffix: preset == .hevc1080 ? "HEVC" : "720p"))
-        session.outputURL = output
-        session.outputFileType = .mp4
-        session.shouldOptimizeForNetworkUse = true
-        nonisolated(unsafe) let export = session
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            export.exportAsynchronously { continuation.resume() }
+        return try await withWorkFolder { folder in
+            let output = folder.appendingPathComponent(
+                outputName(for: source.lastPathComponent, extension: "mp4", suffix: preset == .hevc1080 ? "HEVC" : "720p"))
+            session.outputURL = output
+            session.outputFileType = .mp4
+            session.shouldOptimizeForNetworkUse = true
+            nonisolated(unsafe) let export = session
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+                    export.exportAsynchronously { continuation.resume() }
+                }
+            } onCancel: {
+                export.cancelExport()
+            }
+            try Task.checkCancellation()
+            guard export.status == .completed else {
+                throw ShelfConversionError.exportFailed(export.error?.localizedDescription ?? "the export didn't finish")
+            }
+            return output
         }
-        guard export.status == .completed else {
-            throw ShelfConversionError.exportFailed(export.error?.localizedDescription ?? "the export didn't finish")
-        }
-        return output
     }
 
     /// A Finder-style .zip (ditto keeps the top folder and resource forks out of the way).
+    /// Sources may share a file name (Shelf items live in separate folders): inside the archive
+    /// repeats are numbered.
     static func zip(_ sources: [URL], name: String) throws -> URL {
-        let folder = try workFolder()
-        let output = folder.appendingPathComponent(name.hasSuffix(".zip") ? name : name + ".zip")
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
-        if sources.count == 1 {
-            process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", sources[0].path, output.path]
-        } else {
-            // Several items: gather them (as clones) into one folder and zip its contents.
-            let staging = folder.appendingPathComponent((name as NSString).deletingPathExtension, isDirectory: true)
-            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
-            for source in sources {
-                try FileManager.default.copyItem(at: source, to: staging.appendingPathComponent(source.lastPathComponent))
+        try withWorkFolder { folder in
+            let output = folder.appendingPathComponent(name.hasSuffix(".zip") ? name : name + ".zip")
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            var staging: URL?
+            defer { if let staging { try? FileManager.default.removeItem(at: staging) } }
+            if sources.count == 1 {
+                process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", sources[0].path, output.path]
+            } else {
+                // Several items: gather them (as clones) into one folder and zip its contents.
+                let gathered = folder.appendingPathComponent((name as NSString).deletingPathExtension, isDirectory: true)
+                staging = gathered
+                try FileManager.default.createDirectory(at: gathered, withIntermediateDirectories: true)
+                for (source, entry) in Swift.zip(sources, uniqueNames(sources.map(\.lastPathComponent))) {
+                    try FileManager.default.copyItem(at: source, to: gathered.appendingPathComponent(entry))
+                }
+                process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", gathered.path, output.path]
             }
-            process.arguments = ["-c", "-k", "--sequesterRsrc", "--keepParent", staging.path, output.path]
+            try process.run()
+            process.waitUntilExit()
+            guard process.terminationStatus == 0 else { throw ShelfConversionError.unwritable }
+            return output
         }
-        try process.run()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw ShelfConversionError.unwritable }
-        return output
     }
 }

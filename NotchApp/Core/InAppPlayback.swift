@@ -25,6 +25,8 @@ final class InAppPlayback {
         var isPictureInPicture = false
         /// "example.com" — where it's playing.
         var site: String?
+        /// Playing in a private tab: nothing about it is shown or recorded.
+        var isPrivate = false
     }
 
     /// nil while nothing in the app is playing or paused.

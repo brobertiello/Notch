@@ -24,7 +24,8 @@ struct AgentPermissionEarLeft: View {
 }
 
 /// Needs-permission right ear: short action ("npm test?") + Allow, which answers without
-/// opening the panel.
+/// opening the panel. When the short action hides part of the request (`needsReview`), the
+/// button is Review instead and opens the request card, where all of it shows.
 struct AgentPermissionEarRight: View {
     let request: PendingPermission
     let store: AgentStore
@@ -36,12 +37,18 @@ struct AgentPermissionEarRight: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .accessibilityLabel("Wants \(AgentText.spoken(request))")
-            if request.isQuestion {
+            switch request.quickAction {
+            case .answer:
                 Button("Answer") { store.answer(request) }
                     .buttonStyle(AgentEarButtonStyle())
                     .fixedSize()
                     .accessibilityLabel(AgentText.answerTitle(for: request, in: store))
-            } else {
+            case .review:
+                Button("Review") { NotchCommands.open(.agents) }
+                    .buttonStyle(AgentEarButtonStyle())
+                    .fixedSize()
+                    .accessibilityLabel("Review \(AgentText.spoken(request)) before allowing")
+            case .allow:
                 Button("Allow") { store.decide(request, .allowOnce) }
                     .buttonStyle(AgentEarButtonStyle())
                     .fixedSize()
@@ -52,7 +59,8 @@ struct AgentPermissionEarRight: View {
     }
 }
 
-/// Needs-permission peek: dot + name + host, tool and command in mono, Deny / Always / Allow.
+/// Needs-permission peek: dot + name + host, tool and command in mono, Deny / Always / Allow
+/// (Deny / Review when the one line hides part of the request).
 struct AgentPermissionPeek: View {
     let request: PendingPermission
     let store: AgentStore
@@ -88,17 +96,25 @@ struct AgentPermissionPeek: View {
                     .buttonStyle(PeekButtonStyle())
                     .fixedSize()
                     .accessibilityLabel("Deny \(AgentText.spoken(request))")
-                if let rule = request.ruleLabel {
-                    Button("Always") { store.decide(request, .alwaysAllow) }
-                        .buttonStyle(PeekButtonStyle())
+                if request.quickAction == .review {
+                    Button("Review") { NotchCommands.open(.agents) }
+                        .buttonStyle(PeekButtonStyle(prominent: true))
                         .fixedSize()
-                        .help("Always allow \(rule)")
-                        .accessibilityLabel("Always allow \(rule)")
+                        .help("There is more to this request than fits here")
+                        .accessibilityLabel("Review \(AgentText.spoken(request)) before allowing")
+                } else {
+                    if !request.ruleLabels.isEmpty {
+                        Button("Always") { store.decide(request, .alwaysAllow) }
+                            .buttonStyle(PeekButtonStyle())
+                            .fixedSize()
+                            .help(AgentText.alwaysAllowHelp(request))
+                            .accessibilityLabel(AgentText.alwaysAllowHelp(request))
+                    }
+                    Button("Allow") { store.decide(request, .allowOnce) }
+                        .buttonStyle(PeekButtonStyle(prominent: true))
+                        .fixedSize()
+                        .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
                 }
-                Button("Allow") { store.decide(request, .allowOnce) }
-                    .buttonStyle(PeekButtonStyle(prominent: true))
-                    .fixedSize()
-                    .accessibilityLabel("Allow \(AgentText.spoken(request)) once")
             }
         }
     }

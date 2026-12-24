@@ -29,6 +29,8 @@ final class ShelfStore {
     @ObservationIgnored private var isStarted = false
     @ObservationIgnored private var expiryTask: Task<Void, Never>?
     @ObservationIgnored private var messageTask: Task<Void, Never>?
+    /// Convert / compress / zip actions still running (see `run`).
+    @ObservationIgnored private var actions: [UUID: Task<URL, Error>] = [:]
     @ObservationIgnored private var thumbnailRequests: Set<UUID> = []
     /// Pixel width each cached thumbnail was generated at (regenerated if a bigger view asks).
     @ObservationIgnored private var thumbnailWidths: [UUID: CGFloat] = [:]
@@ -72,6 +74,10 @@ final class ShelfStore {
         expiryTask = nil
         messageTask?.cancel()
         message = nil
+        // Conversions, exports and zips still running: cancel them, and ignore what they return.
+        actions.values.forEach { $0.cancel() }
+        actions = [:]
+        busy = []
         // Thumbnails are cheap to regenerate; don't hold the memory while disabled.
         thumbnails = [:]
         thumbnailRequests = []
@@ -247,20 +253,25 @@ final class ShelfStore {
     }
 
     /// Runs one action off the main actor and puts its result on the Shelf.
-    private func run(_ status: String, items selection: [ShelfItem], work: @escaping @Sendable () async throws -> URL) {
+    func run(_ status: String, items selection: [ShelfItem], work: @escaping @Sendable () async throws -> URL) {
         guard isStarted else { return }
         let ids = selection.map(\.id)
         busy.formUnion(ids)
         message = status
         messageTask?.cancel()
+        let actionID = UUID()
+        // The work runs detached (off the main actor); `actions` keeps the handle so `stop()`
+        // can cancel it.
+        let job = Task.detached(priority: .userInitiated) { try await work() }
+        actions[actionID] = job
         Task { [weak self] in
-            let result: Result<URL, Error>
-            do {
-                result = .success(try await Task.detached(priority: .userInitiated) { try await work() }.value)
-            } catch {
-                result = .failure(error)
-            }
+            let result = await job.result
             guard let self else { return }
+            // Stopped (or stopped and restarted) meanwhile: the result belongs to nothing.
+            guard actions.removeValue(forKey: actionID) != nil else {
+                if case .success(let url) = result { Self.discard(url) }
+                return
+            }
             busy.subtract(ids)
             switch result {
             case .success(let url):
@@ -270,6 +281,13 @@ final class ShelfStore {
                 flash("Couldn't do that: \(error.localizedDescription)")
             }
         }
+    }
+
+    /// Removes an action's result that will never reach the Shelf, with its work folder.
+    private nonisolated static func discard(_ url: URL) {
+        let folder = url.deletingLastPathComponent()
+        guard folder.lastPathComponent.hasPrefix("NotchShelf-") else { return }
+        try? FileManager.default.removeItem(at: folder)
     }
 
     // MARK: AirDrop
@@ -451,7 +469,12 @@ final class ShelfStore {
         do {
             try fm.createDirectory(at: staging, withIntermediateDirectories: true)
             let staged = staging.appendingPathComponent(name, isDirectory: isDirectory.boolValue)
-            if moving { try fm.moveItem(at: source, to: staged) } else { try fm.copyItem(at: source, to: staged) } // clonefile on APFS
+            if moving {
+                try fm.moveItem(at: source, to: staged)
+                discard(source) // the action's work folder, now empty
+            } else {
+                try fm.copyItem(at: source, to: staged) // clonefile on APFS
+            }
             try fm.moveItem(at: staging, to: final)
             let item = ShelfItem(id: id, fileName: name, addedAt: addedAt, byteSize: 0, isDirectory: isDirectory.boolValue)
             return ShelfItem(id: id, fileName: name, addedAt: addedAt,

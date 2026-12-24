@@ -54,10 +54,7 @@ struct ShelfPage: View {
         VStack(spacing: 0) {
             header
             if store.items.isEmpty {
-                Text("Shelf is empty — drag files onto the notch")
-                    .font(Theme.Fonts.body)
-                    .foregroundStyle(Theme.Colors.textTertiary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                PlaceholderContent(icon: "tray", title: "Shelf is empty", detail: "Drag files onto the notch")
             } else {
                 grid
             }

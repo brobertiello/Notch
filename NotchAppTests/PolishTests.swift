@@ -135,6 +135,41 @@ struct SystemMathTests {
         #expect(SystemMath.appending(4, to: [1, 2, 3], count: 3) == [2, 3, 4])
     }
 
+    @Test func memoryNoteNamesSwapWhenInUse() {
+        #expect(SystemText.memoryNote(pressure: 1, swapUsed: 0) == "pressure normal")
+        #expect(SystemText.memoryNote(pressure: 2, swapUsed: 0) == "pressure high")
+        #expect(SystemText.memoryNote(pressure: 4, swapUsed: 0) == "pressure critical")
+        #expect(SystemText.memoryNote(pressure: 1, swapUsed: 2 << 30) == "pressure normal · 2 GB swap")
+    }
+
+    // A tile's chart runs the full width of the tile from the first sample on (it used to be
+    // a sliver at the right edge until a minute of history had built up).
+    @Test func graphSpansTheFullWidth() {
+        let points = SystemMath.graphPoints([0, 50, 100], width: 200, height: 52, top: 100)
+        #expect(points.map(\.x) == [0, 100, 200])
+        #expect(points.map(\.y) == [51, 26, 1]) // a 1 pt margin top and bottom
+    }
+
+    @Test func graphOfOneSampleIsALevelLine() {
+        #expect(SystemMath.graphPoints([50], width: 200, height: 52, top: 100) == [CGPoint(x: 0, y: 26), CGPoint(x: 200, y: 26)])
+        #expect(SystemMath.graphPoints([], width: 200, height: 52, top: 100).isEmpty)
+    }
+
+    @Test func graphAreaStandsOnTheBaseline() {
+        let line = [CGPoint(x: 0, y: 20), CGPoint(x: 100, y: 30), CGPoint(x: 200, y: 10)]
+        #expect(SystemMath.graphArea(under: line, height: 52)
+                == [CGPoint(x: 0, y: 52)] + line + [CGPoint(x: 200, y: 52)])
+        #expect(SystemMath.graphArea(under: [], height: 52).isEmpty)
+    }
+
+    @Test func graphClampsToItsScale() {
+        #expect(SystemMath.graphPoints([-5, 250], width: 10, height: 52, top: 100).map(\.y) == [51, 1])
+    }
+
+    @Test func sortControlLabelsAreShort() {
+        #expect(ProcessSort.allCases.map(\.shortLabel) == ["CPU", "Mem", "Disk"])
+    }
+
     @Test func temperatureGroups() {
         let groups = TemperatureGroups.group([
             ("PMU tdie1", 56.6), ("PMU tdie6", 57.5), ("PMU tdev1", -22.1), ("NAND CH0 temp", 46),

@@ -40,13 +40,21 @@ struct AgentTimeline: Equatable {
         return min(max(date.timeIntervalSince(start) / span, 0), 1)
     }
 
-    /// Four evenly spaced tick times, the first at the window's start.
-    var ticks: [Date] { (0..<4).map { start.addingTimeInterval(end.timeIntervalSince(start) * Double($0) / 4) } }
+    /// Tick times on whole minutes inside the window, every 1, 2, 5 or 10 minutes (the smallest
+    /// step that gives at most six), so no minute is skipped or labelled twice.
+    var ticks: [Date] {
+        let span = end.timeIntervalSince(start)
+        guard span > 0 else { return [] }
+        let step = ([1, 2, 5, 10].first { span / (Double($0) * 60) <= 6 } ?? 10) * 60
+        let first = (start.timeIntervalSinceReferenceDate / Double(step)).rounded(.up) * Double(step)
+        return stride(from: first, through: end.timeIntervalSinceReferenceDate, by: Double(step))
+            .map(Date.init(timeIntervalSinceReferenceDate:))
+    }
 
     func segment(_ id: String) -> Segment? { lanes.lazy.flatMap(\.segments).first { $0.id == id } }
 
     static let maxSpan: TimeInterval = 30 * 60
-    static let minSpan: TimeInterval = 5 * 60
+    static let minSpan: TimeInterval = 2 * 60
     /// Events closer than this belong to one work span.
     static let gap: TimeInterval = 90
     /// The shortest drawn span, so a single quick call is still visible and clickable.

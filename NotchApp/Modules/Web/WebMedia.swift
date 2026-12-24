@@ -358,3 +358,31 @@ final class WebArtworkLoader {
         inFlight = []
     }
 }
+
+extension WebNowPlaying.Item {
+    static let privateTitle = "Private Tab"
+    private static let genericArtist = "Web"
+
+    /// What a tab's media publishes to macOS Now Playing, which every app (and Notch's own
+    /// Recently played) can read. A private tab publishes only what the transport needs —
+    /// playing or paused, position, duration — never the title, artist, site or artwork.
+    init(media: WebMediaState, tabTitle: String, site: String?, isPrivate: Bool) {
+        if isPrivate {
+            var redacted = media
+            redacted.title = nil
+            redacted.artist = nil
+            redacted.artworkURL = nil
+            self.init(title: Self.privateTitle, artist: Self.genericArtist, state: redacted)
+        } else {
+            self.init(title: media.title ?? tabTitle, artist: media.artist ?? site ?? Self.genericArtist, state: media)
+        }
+    }
+}
+
+extension InAppPlayback.State {
+    /// What a tab's media tells the Media module.
+    init(media: WebMediaState, site: String?, isPrivate: Bool) {
+        self.init(isPlaying: media.isPlaying, isMuted: media.isMuted, hasVideo: media.hasVideo,
+                  isPictureInPicture: media.isPictureInPicture, site: isPrivate ? nil : site, isPrivate: isPrivate)
+    }
+}

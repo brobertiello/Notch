@@ -34,6 +34,9 @@ enum ProcessSort: String, CaseIterable, Sendable {
         case .disk: "Disk"
         }
     }
+
+    /// For the sort control, where three full names don't fit.
+    var shortLabel: String { self == .memory ? "Mem" : label }
 }
 
 /// The arithmetic behind the System page. Pure — tested.
@@ -88,6 +91,21 @@ enum SystemMath {
             index += 1
         }
         return amount < 10 && index > 0 ? String(format: "%.1f %@", amount, units[index]) : "\(Int(amount.rounded())) \(units[index])"
+    }
+
+    /// Where a tile's chart draws its samples: spread over the full width however few there
+    /// are (one sample is a level line), `top` at the top, 1 pt clear of both edges.
+    static func graphPoints(_ values: [Double], width: CGFloat, height: CGFloat, top: Double) -> [CGPoint] {
+        func y(_ value: Double) -> CGFloat { height - 1 - CGFloat(min(max(value / top, 0), 1)) * (height - 2) }
+        guard values.count > 1 else { return values.first.map { [CGPoint(x: 0, y: y($0)), CGPoint(x: width, y: y($0))] } ?? [] }
+        let step = width / CGFloat(values.count - 1)
+        return values.enumerated().map { CGPoint(x: CGFloat($0.offset) * step, y: y($0.element)) }
+    }
+
+    /// The outline of the shading under a chart's line: down to the baseline at both ends.
+    static func graphArea(under points: [CGPoint], height: CGFloat) -> [CGPoint] {
+        guard let first = points.first, let last = points.last else { return [] }
+        return [CGPoint(x: first.x, y: height)] + points + [CGPoint(x: last.x, y: height)]
     }
 
     static func bytes(_ value: UInt64) -> String {

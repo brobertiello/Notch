@@ -43,7 +43,7 @@ final class ScreenManager {
         commandObservers = [
             center.addObserver(forName: NotchCommands.openTab, object: nil, queue: .main) { [weak self] note in
                 let tab = (note.userInfo?["tab"] as? String).flatMap(ModuleID.init(rawValue:))
-                MainActor.assumeIsolated { self?.activeController?.open(tab: tab) }
+                MainActor.assumeIsolated { self?.open(tab: tab) }
             },
             center.addObserver(forName: NotchCommands.close, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.closeAll() }
@@ -89,21 +89,51 @@ final class ScreenManager {
         controllers.values.forEach { $0.close() }
     }
 
+    /// How many displays have a panel (0: no display with a notch, and external displays are off).
+    var panelCount: Int { controllers.count }
+
+    /// Called when the panel is asked for and no display has one: nothing would happen otherwise.
+    var onNoPanel: (() -> Void)?
+
+    /// Opens the active panel (on `tab`, if given).
+    func open(tab: ModuleID? = nil) {
+        guard panelCount > 0 else {
+            onNoPanel?()
+            return
+        }
+        activeController?.open(tab: tab)
+    }
+
     /// Closes whichever panel is open (on any screen); otherwise opens the active one.
     func toggle() {
         if controllers.values.contains(where: \.isExpanded) {
             closeAll()
         } else {
-            activeController?.open()
+            open()
         }
     }
 
+    /// Turns on "Show on external displays" (which puts a virtual notch on every display) and
+    /// opens the panel on the display under the pointer.
+    func showOnThisDisplay() {
+        settings.showOnExternalDisplays = true
+        rebuild()
+        activeController?.open()
+    }
+
     private func rebuild() {
-        var seen: Set<CGDirectDisplayID> = []
+        var geometries: [CGDirectDisplayID: NotchGeometry] = [:]
+        var displays: [NotchPlacement.Display] = []
         for screen in NSScreen.screens {
             guard let id = screen.displayID else { continue }
             let geometry = NotchGeometry.from(screen).calibrated(settings.notchCalibration)
-            guard geometry.hasHardwareNotch || settings.showOnExternalDisplays else { continue }
+            geometries[id] = geometry
+            displays.append(NotchPlacement.Display(id: id, hasHardwareNotch: geometry.hasHardwareNotch))
+        }
+        let eligible = NotchPlacement.displays(displays, showOnExternalDisplays: settings.showOnExternalDisplays)
+        var seen: Set<CGDirectDisplayID> = []
+        for id in eligible {
+            guard let geometry = geometries[id] else { continue }
             seen.insert(id)
             if let existing = controllers[id] {
                 existing.update(geometry: geometry)

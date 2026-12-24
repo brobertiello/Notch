@@ -121,7 +121,8 @@ final class AgentStore {
             pending.append(PendingPermission(
                 id: UUID(), sessionID: event.sessionID, toolName: event.toolName ?? "Tool",
                 summary: event.toolSummary ?? event.toolName ?? "", cwd: event.cwd,
-                suggestions: suggestions, ruleLabel: HookDecoding.ruleLabel(from: suggestions), receivedAt: event.receivedAt))
+                suggestions: suggestions, ruleLabel: HookDecoding.ruleLabel(from: suggestions), receivedAt: event.receivedAt,
+                detail: event.toolDetail, needsReview: event.needsReview, ruleLabels: HookDecoding.ruleLabels(from: suggestions)))
         case .preToolUse:
             // A question's answer isn't reported back; Claude starting its next tool means it was
             // answered. (Not on Notification: Claude notifies while its picker is still up.)
@@ -327,7 +328,7 @@ final class AgentStore {
         pending.removeAll { $0.id == request.id }
         lastDecision = switch decision {
         case .allowOnce: "Allowed \(request.summary) once"
-        case .alwaysAllow: "Always allowed \(request.ruleLabel ?? request.toolName)"
+        case .alwaysAllow: "Always allowed \(request.ruleLabels.isEmpty ? request.toolName : request.ruleLabels.joined(separator: ", "))"
         case .deny: "Denied \(request.summary)"
         }
         if let index = sessions.firstIndex(where: { $0.id == request.sessionID }) {

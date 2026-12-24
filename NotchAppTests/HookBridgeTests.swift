@@ -111,6 +111,7 @@ struct HookBridgeOfflineTests {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         try "\(try closedPort())".write(to: dir.appendingPathComponent("port"), atomically: true, encoding: .utf8)
+        try "\(ProcessInfo.processInfo.processIdentifier)".write(to: dir.appendingPathComponent("pid"), atomically: true, encoding: .utf8)
         let script = try writeBridge(for: dir, in: dir)
         let run = try await runBridge(script, event: "Stop", stdin: "{}")
         #expect(run.status == 0)
@@ -122,6 +123,7 @@ struct HookBridgeOfflineTests {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         try "\(try closedPort())".write(to: dir.appendingPathComponent("port"), atomically: true, encoding: .utf8)
+        try "\(ProcessInfo.processInfo.processIdentifier)".write(to: dir.appendingPathComponent("pid"), atomically: true, encoding: .utf8)
         try String(repeating: "ab", count: 32).write(to: dir.appendingPathComponent("token"), atomically: true, encoding: .utf8)
         let script = try writeBridge(for: dir, in: dir)
         let run = try await runBridge(script, event: event, stdin: preToolUse)
@@ -135,6 +137,7 @@ struct HookBridgeOfflineTests {
         let dir = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: dir) }
         try "not-a-port".write(to: dir.appendingPathComponent("port"), atomically: true, encoding: .utf8)
+        try "\(ProcessInfo.processInfo.processIdentifier)".write(to: dir.appendingPathComponent("pid"), atomically: true, encoding: .utf8)
         try "token".write(to: dir.appendingPathComponent("token"), atomically: true, encoding: .utf8)
         let script = try writeBridge(for: dir, in: dir)
         let run = try await runBridge(script, event: "Stop", stdin: "{}")
@@ -195,7 +198,8 @@ struct HookBridgeServerTests {
         let token = server.token
         #expect(token.count == 64)
         #expect(try String(contentsOf: dir.appendingPathComponent("token"), encoding: .utf8) == token)
-        for name in ["port", "token"] {
+        #expect(try String(contentsOf: dir.appendingPathComponent("pid"), encoding: .utf8) == String(ProcessInfo.processInfo.processIdentifier))
+        for name in ["port", "token", "pid"] {
             let mode = try FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent(name).path)[.posixPermissions] as? Int
             #expect(mode == 0o600, "\(name)")
         }
@@ -225,9 +229,10 @@ struct HookBridgeServerTests {
         #expect(event.claudePID == ProcessInfo.processInfo.processIdentifier)
         #expect(event.termProgram == "NotchTestTerm")
 
-        // Stopping removes the port file, so the bridge goes back to a silent no-op.
+        // Stopping removes the port and pid files, so the bridge goes back to a silent no-op.
         server.stop()
         #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("port").path))
+        #expect(!FileManager.default.fileExists(atPath: dir.appendingPathComponent("pid").path))
         let after = try await runBridge(script, event: "PreToolUse", stdin: preToolUse)
         #expect(after.status == 0)
         #expect(after.stdout.isEmpty)
@@ -247,19 +252,87 @@ struct HookBridgeServerTests {
         #expect(run.stdout.isEmpty)
     }
 
-    @Test func tokenIsReusedAcrossRestarts() async throws {
+    /// A process id that is no longer running (a child that has exited and been reaped).
+    private func deadPID() throws -> Int32 {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try process.run()
+        process.waitUntilExit()
+        return process.processIdentifier
+    }
+
+    @Test("Every launch gets a new token, and the previous one stops working")
+    func tokenRotatesOnEveryStart() async throws {
         let root = try makeTempDir()
         defer { try? FileManager.default.removeItem(at: root) }
         let dir = root.appendingPathComponent("agents")
         let first = HookServer(directory: dir) { _, responder in responder.respond() }
         try first.start()
         _ = try await waitForPort(in: dir)
-        let token = first.token
+        let oldToken = first.token
         first.stop()
+
         let second = HookServer(directory: dir) { _, responder in responder.respond() }
         try second.start()
         defer { second.stop() }
-        #expect(second.token == token)
+        let port = try await waitForPort(in: dir)
+
+        #expect(second.token.count == 64)
+        #expect(second.token != oldToken)
+        #expect(try String(contentsOf: dir.appendingPathComponent("token"), encoding: .utf8) == second.token)
+        #expect(try await status(request(port: port, headers: ["Authorization": "Bearer \(oldToken)"])) == 401)
+        #expect(try await status(request(port: port, headers: ["Authorization": "Bearer \(second.token)"])) == 200)
+    }
+
+    @Test("After a crash the bridge sends nothing: not the token, not the payload")
+    func bridgeSendsNothingToADeadNotch() async throws {
+        let root = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dir = root.appendingPathComponent("agents")
+        let received = Received()
+        // Stands in for whatever else is listening on the port a crashed Notch left in its file.
+        let server = HookServer(directory: dir) { request, responder in
+            received.requests.append(request)
+            responder.respond()
+        }
+        try server.start()
+        defer { server.stop() }
+        _ = try await waitForPort(in: dir)
+        let script = try writeBridge(for: dir, in: root)
+
+        // A crash leaves port, token and pid behind; the pid is no longer a running process.
+        try "\(try deadPID())".write(to: dir.appendingPathComponent("pid"), atomically: true, encoding: .utf8)
+        let run = try await runBridge(script, event: "PreToolUse", stdin: preToolUse)
+
+        #expect(run.status == 0)
+        #expect(run.stdout.isEmpty)
+        #expect(received.requests.isEmpty)
+
+        // Control: with Notch's own (running) pid the same bridge gets through.
+        try "\(ProcessInfo.processInfo.processIdentifier)".write(to: dir.appendingPathComponent("pid"), atomically: true, encoding: .utf8)
+        _ = try await runBridge(script, event: "PreToolUse", stdin: preToolUse)
+        #expect(received.requests.count == 1)
+    }
+
+    @Test("Starting clears what a crashed launch left behind before listening")
+    func startClearsStaleFiles() async throws {
+        let root = try makeTempDir()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let dir = root.appendingPathComponent("agents")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let stalePort = try closedPort()
+        try "\(stalePort)".write(to: dir.appendingPathComponent("port"), atomically: true, encoding: .utf8)
+        try "\(try deadPID())".write(to: dir.appendingPathComponent("pid"), atomically: true, encoding: .utf8)
+
+        let server = HookServer(directory: dir) { _, responder in responder.respond() }
+        try server.start()
+        defer { server.stop() }
+
+        // Right after start(), before the listener is ready, the stale port is already gone.
+        let portNow = try? String(contentsOf: dir.appendingPathComponent("port"), encoding: .utf8)
+        #expect(portNow != "\(stalePort)")
+        #expect(try await waitForPort(in: dir) != stalePort)
+        #expect(try String(contentsOf: dir.appendingPathComponent("pid"), encoding: .utf8) == String(ProcessInfo.processInfo.processIdentifier))
     }
 
     @Test func rejectsWrongTokenOriginAndOtherRoutes() async throws {
