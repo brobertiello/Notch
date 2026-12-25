@@ -160,14 +160,14 @@ Named persistent `WKWebsiteDataStore` so logins persist. Address bar uses the fo
 | Paste-to-front-app, future HUD | Accessibility (System Settings → Privacy) |
 | Notifications | `UNUserNotificationCenter` authorization |
 
-## 7. Suggested project layout
+## 7. Project layout
 ```
 NotchApp/
   App/            AppDelegate, StatusItem, SettingsStore
   Window/         NotchPanel, NotchWindowController, ScreenManager, NotchGeometry, NotchShape
   Core/           NotchModule, ModuleRegistry, ActivityCenter, NotchViewModel, Theme (from tokens.json)
   Modules/
-    Media/ Shelf/ Tools/{Pomodoro,Todo,Clipboard}/ Agents/ Web/ Mirror/ Home/ Settings/
+    Media/ Shelf/ Tools/{Pomodoro,Todo,Clipboard}/ Agents/ Web/ Mirror/ System/ Home/ Settings/
   ThirdParty/     mediaremote-adapter (+ LICENSE)
   Resources/
 NotchAppTests/

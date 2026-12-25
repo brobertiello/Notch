@@ -1,5 +1,8 @@
 # Build Plan
 
+> **Status:** M1–M9 are all built. This file is kept as the record of the order the app was
+> built in; what changed along the way is in `DECISIONS.md`, and current behavior is in `SPEC.md`.
+
 Each milestone ends with the app running on the Mac. Check the acceptance criteria before moving on.
 
 ## M1 — Shell, window, geometry
@@ -49,4 +52,6 @@ Each milestone ends with the app running on the Mac. Check the acceptance criter
 - Full-screen hide, multi-display options, ⌘1–⌘8 tab shortcuts, accessibility pass, idle CPU ≈ 0%.
 
 ## Later
-HUD replacement, system monitor, per-app volume mixer, lyrics, to-do favorites/auto-archive, Reminders sync, reorderable live-activity priority.
+Built since M9: the System page, lyrics, Reminders sync, notch alerts, the Agents timeline.
+
+Still open: HUD replacement, per-app volume mixer, to-do favorites/auto-archive, reorderable live-activity priority.

@@ -130,4 +130,4 @@
 All names in the mockups (tracks, sessions, files) are placeholders. Weather location: Cupertino, CA until a city is chosen in Settings › Home; units °F.
 
 ## 5. Out of scope for v1
-Volume/brightness HUD replacement, lock-screen widgets, per-app volume mixer, lyrics, notifications mirroring. Keep them in mind for the module system.
+Volume/brightness HUD replacement, lock-screen widgets, per-app volume mixer, notifications mirroring. Keep them in mind for the module system.

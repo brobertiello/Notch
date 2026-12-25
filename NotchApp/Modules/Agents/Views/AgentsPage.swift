@@ -597,6 +597,7 @@ private struct AgentStatStrip: View {
     let session: AgentSession
 
     var body: some View {
+        // Each figure keeps its own width (none is cut short); the room left over is shared between them.
         HStack(spacing: 0) {
             ForEach(AgentStats.make(session)) { stat in
                 HStack(spacing: Theme.Spacing.sm) {
@@ -611,9 +612,10 @@ private struct AgentStatStrip: View {
                         .foregroundStyle(Theme.Colors.textTertiary)
                 }
                 .padding(.horizontal, Theme.Spacing.md)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(stat.value) \(stat.label)")
+                Spacer(minLength: 0)
             }
         }
         .lineLimit(1)

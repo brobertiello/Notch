@@ -7,7 +7,8 @@ import os
 ///
 /// Commands: open, close, toggle, peek, tab:<moduleID>, enable:<moduleID>, disable:<moduleID>,
 /// agent:<session id> (select on the Agents page), simulate:<0-6> (LiveActivity.Kind raw value), clear,
-/// media:<toggle|next|previous|spotify|music|upnext|play-upnext-1…3>,
+/// media:<toggle|next|previous|spotify|music|upnext|play-upnext-1…3|demo> (demo = sample tracks
+/// in place of the real feed, for screenshots),
 /// shelf:add:<path>, shelf:clear, dragtarget:<keep|airdrop|end>,
 /// pomodoro:<toggle|reset|short|long|focus>, todo:add:<text>,
 /// notch:<highlight|nohighlight|reset|width:N|height:N|offset:N|radius:N|brightness:N>.
@@ -38,6 +39,7 @@ final class DebugControl {
         case "spotify": media.select(.spotify)
         case "music": media.select(.appleMusic)
         case "upnext": media.refreshUpNext()
+        case "demo": media.showDemo()
         case "large", "compact": UserDefaults.standard.set(action == "large", forKey: "mediaLargeArtwork")
         case let other where other.hasPrefix("play-upnext-"):
             if let index = Int(other.dropFirst("play-upnext-".count)), media.upNext.indices.contains(index - 1) {

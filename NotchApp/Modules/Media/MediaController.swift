@@ -112,6 +112,18 @@ final class MediaController {
         backend = .starting
     }
 
+    #if DEBUG
+    /// Shows `MediaDemo`'s tracks in place of the real feed, which stays off until the module
+    /// restarts (`media:demo`, for screenshots).
+    func showDemo() {
+        startTask?.cancel()
+        runner?.stopStream()
+        runner = nil
+        notifications.stop()
+        for track in MediaDemo.tracks(now: Date()) { update(track) }
+    }
+    #endif
+
     private func startAdapter(_ runner: AdapterRunner) {
         backend = .adapter
         runner.onLine = { [weak self] line in self?.handleStream(line) }

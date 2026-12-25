@@ -795,3 +795,18 @@ Built from the approved mockups ("System A", "Agents · two columns", "Home · f
   `Config/Signing.local.xcconfig`.
 - Kept: the bundle id `com.brobertiello.notch` (it is the GitHub account the repository lives
   under, and changing it would reset the app's permissions and settings).
+
+## 2026-12-24 — Presentation pass
+
+- **README rewritten** for a visitor (was the design-handoff note): what the app does, how it is
+  put together, how to build it, what it asks permission for and what leaves the Mac. Screenshots
+  are in `docs/images/`, taken from a Debug build with sample data; the System one is cropped to
+  its charts because the process list is whatever the Mac was running.
+- **`media:demo`** (Debug only, `MediaDemo`): sample tracks in place of the real now-playing
+  feed, so a screenshot shows music without playing, or revealing, anything.
+- **CI** (`.github/workflows/ci.yml`): `scripts/dev.sh test` on a macOS 26 runner with Xcode
+  26.0.1, the version the project is developed with, on pushes to `main` and on pull requests.
+- The session figures on the Agents page keep their natural widths ("context" was cut short
+  when the cost was showing).
+- `BUILD_PLAN.md` says the milestones are done and what was built after them; SPEC §5 no longer
+  lists lyrics as out of scope.
