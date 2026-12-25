@@ -127,7 +127,7 @@
 - Accessibility: every control is a real button with a label; all text ≥ 4.5:1 on its background.
 
 ## 4. Data shown in the mockups
-All names in the mockups (tracks, sessions, files) are placeholders. Weather location: Cupertino, CA by default, configurable; units °F.
+All names in the mockups (tracks, sessions, files) are placeholders. Weather location: Cupertino, CA until a city is chosen in Settings › Home; units °F.
 
 ## 5. Out of scope for v1
 Volume/brightness HUD replacement, lock-screen widgets, per-app volume mixer, lyrics, notifications mirroring. Keep them in mind for the module system.

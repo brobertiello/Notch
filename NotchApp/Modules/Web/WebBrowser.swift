@@ -301,7 +301,7 @@ final class WebBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMe
         Bookmark(label: "Apple Docs", url: "https://developer.apple.com/documentation/appkit/nspanel"),
         Bookmark(label: "GitHub", url: "https://github.com/notifications"),
         Bookmark(label: "Hacker News", url: "https://news.ycombinator.com"),
-        Bookmark(label: "Weather", url: "https://forecast.weather.gov/MapClick.php?lat=37.3230&lon=-122.0322"),
+        Bookmark(label: "Weather", url: "https://www.weather.gov"),
     ]
 
     @ObservationIgnored private var parkingWindow: NSWindow?

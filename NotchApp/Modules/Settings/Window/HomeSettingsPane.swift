@@ -21,7 +21,7 @@ struct HomeSettingsPane: View {
                     }
                 }
                 HStack {
-                    TextField("City", text: $city, prompt: Text("e.g. Cupertino, CA"))
+                    TextField("City", text: $city, prompt: Text("e.g. Portland, OR"))
                         .onSubmit(lookUp)
                         .onChange(of: city) { notFound = false }
                     if isLooking {

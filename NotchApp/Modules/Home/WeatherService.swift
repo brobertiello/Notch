@@ -3,13 +3,15 @@ import Foundation
 import Observation
 import os
 
-/// Where weather is fetched for. SPEC §4: Cupertino, CA by default, configurable (UI in M9).
+/// Where weather is fetched for. SPEC §4: a built-in default until a city is chosen in
+/// Settings › Home.
 struct WeatherLocation: Codable, Equatable, Sendable {
     var name: String
     var latitude: Double
     var longitude: Double
 
-    static let fallback = WeatherLocation(name: "Cupertino", latitude: 37.3230, longitude: -122.0322)
+    /// Used until a city is chosen.
+    static let fallback = WeatherLocation(name: "Cupertino", latitude: 37.323, longitude: -122.0322)
 
     private static let defaultsKey = "weatherLocation"
 

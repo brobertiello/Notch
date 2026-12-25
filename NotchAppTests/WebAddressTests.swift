@@ -254,6 +254,8 @@ struct WebBrowserPersistenceTests {
 
     @Test func defaultBookmarksAreValidHTTPSURLs() {
         #expect(WebBrowser.defaultBookmarks.map(\.label) == ["Apple Docs", "GitHub", "Hacker News", "Weather"])
+        // The forecast site's front page: no place is built in.
+        #expect(WebBrowser.defaultBookmarks.last?.url == "https://www.weather.gov")
         for bookmark in WebBrowser.defaultBookmarks {
             let url = URL(string: bookmark.url)
             #expect(url?.scheme == "https", "\(bookmark.label)")

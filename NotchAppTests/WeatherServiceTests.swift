@@ -22,9 +22,9 @@ private func openMeteoJSON(
       "latitude": 37.32,
       "longitude": -122.03,
       "generationtime_ms": 0.0429153442382812,
-      "utc_offset_seconds": -18000,
-      "timezone": "America/Chicago",
-      "timezone_abbreviation": "GMT-5",
+      "utc_offset_seconds": -28800,
+      "timezone": "America/Los_Angeles",
+      "timezone_abbreviation": "GMT-8",
       "elevation": 354.0,
       "current_units": {
         "time": "iso8601",
@@ -72,11 +72,11 @@ struct WeatherLocationTests {
     func fallback() {
         let fallback = WeatherLocation.fallback
         #expect(fallback.name == "Cupertino")
-        #expect(abs(fallback.latitude - 37.3230) < 0.001)
+        #expect(abs(fallback.latitude - 37.323) < 0.001)
         #expect(abs(fallback.longitude - -122.0322) < 0.001)
     }
 
-    @Test("Nothing saved → Cupertino")
+    @Test("Nothing saved → the default")
     func absentFallsBackToDefault() {
         let suite = IsolatedDefaults()
         #expect(WeatherLocation.saved(in: suite.defaults) == .fallback)
@@ -90,14 +90,14 @@ struct WeatherLocationTests {
         #expect(WeatherLocation.saved(in: suite.defaults) == denver)
     }
 
-    @Test("Garbage under the key → Cupertino")
+    @Test("Garbage under the key → the default")
     func garbageFallsBackToDefault() {
         let suite = IsolatedDefaults()
         suite.defaults.set(Data("not json".utf8), forKey: "weatherLocation")
         #expect(WeatherLocation.saved(in: suite.defaults) == .fallback)
     }
 
-    @Test("Wrong type under the key → Cupertino")
+    @Test("Wrong type under the key → the default")
     func wrongTypeFallsBackToDefault() {
         let suite = IsolatedDefaults()
         suite.defaults.set("Cupertino", forKey: "weatherLocation")
@@ -184,8 +184,8 @@ struct WeatherRequestTests {
         #expect(url.path == "/v1/forecast")
     }
 
-    @Test("Cupertino query: current + daily max/min, °F, local timezone, one day")
-    func fallbackQuery() {
+    @Test("Query for the default: current + daily max/min, °F, local timezone, one day")
+    func defaultQuery() {
         let query = Self.query(WeatherService.requestURL(for: .fallback))
         #expect(query == [
             "latitude": "37.3230",

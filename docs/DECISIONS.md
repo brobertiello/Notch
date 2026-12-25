@@ -252,7 +252,7 @@ returning afterwards; Apple Music Up next with a library playlist.
 ## 2026-10-27 — M5 Home: Today card, weather, calendar, grid
 
 **Weather from Open-Meteo** (keyless; WeatherKit needs a paid developer account and entitlement).
-Location defaults to Cupertino, CA (37.3230, -122.0322) and can be overridden with a JSON
+Location has a built-in default (see 2026-12-24 — Pre-public cleanup) and can be overridden with a JSON
 `weatherLocation` in UserDefaults (settings UI in M9); °F. Only the city-level coordinates are sent.
 **No background refresh:** SPEC says "refresh every 30 min" — instead `refreshIfStale()` runs when
 the Today card appears and refetches if the data is older than 30 min (failures retry after 5 min).
@@ -784,3 +784,14 @@ Built from the approved mockups ("System A", "Agents · two columns", "Home · f
   card cannot outgrow its row.
 - "System B" (one metric in focus) was drawn and not built.
 
+## 2026-12-24 — Pre-public cleanup
+
+- **No place is built in.** The weather default is Cupertino, CA (`WeatherLocation.fallback`;
+  was the owner's city) until a city is chosen in Settings › Home, and the default "Weather"
+  bookmark is the forecast site's front page (was a forecast link with coordinates). A saved
+  location or saved bookmarks are untouched; the mockups, tests and docs name no real place of
+  the owner's.
+- The signing team ID is no longer written in the docs; it lives only in the gitignored
+  `Config/Signing.local.xcconfig`.
+- Kept: the bundle id `com.brobertiello.notch` (it is the GitHub account the repository lives
+  under, and changing it would reset the app's permissions and settings).
